@@ -41,3 +41,5 @@ Preliminary screening of selected label declarations only. This report does not 
 ## India rules and complaints
 
 Open **India rules** from any stakeholder workspace to select a perspective, package type, category, jurisdiction and sales channel. The 45 draft definitions include citations, evidence and review prompts. See [catalogue verification](docs/CATALOG.md), [UI screenshots](docs/screens/) and [complaint routing](docs/SPECIAL.md).
+
+For the five-day pilot, follow [release milestones](docs/FIVE_DAY_RELEASE.md). From a provisioned development checkout, activate the Python environment and run `scripts/check-release.sh` to verify a clean local database, Python tests, frontend lint and build.
