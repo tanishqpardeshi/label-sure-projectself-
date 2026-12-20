@@ -49,8 +49,12 @@ function App(){
     api<User>('/me').then(setUser).catch(e=>{setUser(null);setNotice(e instanceof ApiError && e.status===401?'':e.message)})
     return ()=>window.removeEventListener('session-expired',expired)
   },[])
+  function handleLogin(nextUser:User){
+    if(location.hash) location.hash=''
+    setUser(nextUser)
+  }
   if(user===undefined)return <Loading/>
-  if(!user)return <Login onLogin={setUser} notice={notice}/>
+  if(!user)return <Login onLogin={handleLogin} notice={notice}/>
   return <Shell user={user} setUser={setUser} signOut={()=>{setNotice('');setUser(null);location.hash=''}}/>
 }
 function Shell({user,setUser,signOut}:{user:User;setUser:(u:User)=>void;signOut:()=>void}){

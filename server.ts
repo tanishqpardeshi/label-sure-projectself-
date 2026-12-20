@@ -1,0 +1,1414 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import express from 'express'
+import type { NextFunction, Request, Response } from 'express'
+import cookieParser from 'cookie-parser'
+import multer from 'multer'
+import { createServer as createViteServer } from 'vite'
+import { DEFAULT_PERSPECTIVE, PACKAGES, REGIONS, TILES, VIEWS, guide } from './server/catalog.ts'
+import { DISCLAIMER, UNITS, WATERMARK, evaluate, validatePack } from './server/engine.ts'
+import type { FieldItem, Pack, RegionItem } from './server/engine.ts'
+import { renderReportPdf } from './server/pdf.ts'
+import {
+  accessibleAnalysis,
+  activeRuleSet,
+  addUniqueRecord,
+  analysisImages,
+  audit,
+  bootstrap,
+  db,
+  detail,
+  digest,
+  imageData,
+  notify,
+  now,
+  packDigest,
+  publicUser,
+  scopedAnalyses,
+  summary,
+  uid,
+} from './server/store.ts'
+import type { AnalysisRow, FlagRow, GenericRecord, ImageRow, Role, RuleSetRow, User } from './server/store.ts'
+import { compareCodes, extractFields, initSampleHashes, isValidImage, parseNutrition, recognize } from './server/vision.ts'
+import type { OcrResult } from './server/vision.ts'
+
+const DEMO_ENABLED = process.env.LABELSURE_DEMO !== '0'
+const MAX_IMAGES = Number(process.env.MAX_IMAGES || 6)
+const MAX_IMAGE_BYTES = Number(process.env.MAX_IMAGE_BYTES || 10485760)
+const REGION_MIN_COUNT = Math.max(3, Number(process.env.REGION_MIN_COUNT || 5))
+const PORT = Number(process.env.PORT || 3000)
+const PARTNER_QUOTA = 20
+const SESSION_MS = 12 * 3600 * 1000
+const LABELS: Record<string, string> = {
+  net_quantity: 'Net quantity',
+  mrp: 'MRP',
+  manufacture_date: 'Manufacture date',
+  use_by: 'Use by',
+  best_before: 'Best before',
+  packing_date: 'Packing date',
+  import_date: 'Import date',
+  product_name: 'Product name',
+  batch: 'Batch or lot',
+}
+
+bootstrap()
+initSampleHashes(path.resolve('samples'))
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES + 1, files: 100 },
+})
+
+const app = express()
+app.use(cookieParser())
+app.use(express.json({ limit: '2mb' }))
+
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const ref = uid().slice(0, 12)
+  res.setHeader('X-Trace-Id', ref)
+  res.setHeader('Cache-Control', 'private, no-store')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+
+  if (req.path.startsWith('/api/') && !req.path.startsWith('/api/v1/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const origin = req.headers.origin
+    const host = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() || req.headers.host
+    let originOk = true
+    if (origin && origin !== process.env.APP_ORIGIN) {
+      try {
+        originOk = new URL(origin).host === host
+      } catch {
+        originOk = false
+      }
+    }
+    if (req.headers['x-labelsure'] !== '1' || !originOk) {
+      res.status(403).json({ detail: 'Reload this page before submitting.' })
+      return
+    }
+  }
+  next()
+})
+
+function currentUser(req: Request): User | null {
+  const raw = req.cookies?.ls_session
+  if (typeof raw !== 'string' || !raw) return null
+  const session = db.sessions.get(digest(raw))
+  if (!session || session.expires_at <= now()) return null
+  const user = db.users.get(session.user_id)
+  return user && user.active ? user : null
+}
+
+function requireUser(req: Request, res: Response, roles?: Role[]): User | null {
+  const user = currentUser(req)
+  if (!user) {
+    res.status(401).json({ detail: 'Sign in to continue.' })
+    return null
+  }
+  if (roles && !roles.includes(user.role)) {
+    res.status(403).json({ detail: 'This operation is unavailable for your account.' })
+    return null
+  }
+  return user
+}
+
+function issueSession(user: User, req: Request, res: Response) {
+  const old = req.cookies?.ls_session
+  if (typeof old === 'string' && old) db.sessions.delete(digest(old))
+  const token = crypto.randomBytes(24).toString('base64url')
+  const expiresAt = new Date(Date.now() + SESSION_MS).toISOString()
+  db.sessions.set(digest(token), { id: digest(token), user_id: user.id, expires_at: expiresAt })
+  audit(user.id, 'session.login', user.id)
+  res.cookie('ls_session', token, {
+    maxAge: SESSION_MS,
+    httpOnly: true,
+    secure: process.env.COOKIE_SECURE === 'true',
+    sameSite: 'lax',
+    path: '/',
+  })
+  return publicUser(user)
+}
+
+function indiaPrefs(user: User) {
+  const existing = Array.from(db.records.values()).find((r) => r.owner_id === user.id && r.kind === 'india_preferences')
+  return {
+    perspective: DEFAULT_PERSPECTIVE[user.role],
+    package: 'Unknown',
+    online: false,
+    category: 'Unknown',
+    origin: 'unknown',
+    region: '',
+    date: new Date().toISOString().slice(0, 10),
+    exception: '',
+    ...(existing?.data ?? {}),
+  }
+}
+
+function setIndiaPrefs(user: User, patch: Record<string, unknown>) {
+  const key = `india:${user.id}`
+  const existingId = db.uniqueRecords.get(key)
+  let rec = existingId ? db.records.get(existingId) : undefined
+  if (!rec) {
+    rec = addUniqueRecord(user.id, 'india_preferences', key, {})!
+  }
+  rec.data = { ...rec.data, ...patch }
+  audit(user.id, 'india.preferences', user.id)
+}
+
+function indiaHistory() {
+  return Array.from(db.records.values())
+    .filter((r) => r.kind === 'india_notice')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((r) => ({ ...r.data, id: r.id, created_at: r.created_at }))
+}
+
+function createAnalysis(user: User, name: string, context: Record<string, unknown>, kind: AnalysisRow['kind'] = 'standard'): AnalysisRow {
+  const ts = now()
+  const a: AnalysisRow = {
+    id: uid(),
+    owner_id: user.id,
+    assigned_id: null,
+    kind,
+    name: (name || '').trim() || 'Untitled package',
+    context: {
+      category: 'Unknown',
+      origin: 'unknown',
+      jurisdiction: 'IN',
+      exception: '',
+      region: '',
+      ...context,
+      date: String(context.date || ts.slice(0, 10)),
+    },
+    created_at: ts,
+    updated_at: ts,
+    status: 'draft',
+    stage: 'Waiting for images',
+    error: '',
+    version: null,
+    outcome: '',
+    needs_review: false,
+    parent_id: null,
+    snapshot: null,
+  }
+  db.analyses.set(a.id, a)
+  return a
+}
+
+function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: string, rotation = 0, crop: number[] | null = null): ImageRow {
+  if (a.status !== 'draft') throw { status: 409, message: 'Create a rescan to change submitted photos.' }
+  if (analysisImages(a.id).length >= MAX_IMAGES) throw { status: 422, message: `Use up to ${MAX_IMAGES} images per product.` }
+  const check = isValidImage(buf)
+  if (!check.ok) throw { status: 422, message: check.error }
+  const safeName = path.basename((filename || '').replace(/\\/g, '/')) || 'image.png'
+  const key = uid()
+  db.blobs.set(key, buf)
+  const img: ImageRow = {
+    id: uid(),
+    analysis_id: a.id,
+    filename: safeName,
+    panel: panel || 'Other',
+    size_bytes: buf.length,
+    media_type: check.mediaType,
+    info: { rotation, crop },
+    status: 'ready',
+    storage_key: key,
+    created_at: now(),
+  }
+  db.images.set(img.id, img)
+  a.updated_at = now()
+  return img
+}
+
+function processAnalysis(a: AnalysisRow) {
+  const photos = analysisImages(a.id)
+  if (!photos.length) throw { status: 422, message: 'Add at least one readable image before submitting.' }
+  const active = activeRuleSet()
+  if (!active) {
+    a.status = 'failed'
+    a.stage = 'Rules unavailable'
+    a.error = 'No active rule pack. Retry after a maintainer publishes one.'
+    return
+  }
+  const owner = db.users.get(a.owner_id)!
+  const prefs = indiaPrefs(owner)
+  a.context = {
+    ...a.context,
+    perspective: prefs.perspective,
+    package: a.context.package || prefs.package,
+    online: a.context.online ?? (prefs.online || a.context.source === 'partner sandbox'),
+    guidance_version: 'IN-1',
+    reference_notes: indiaHistory().filter(
+      (n) =>
+        String(n.start) <= String(a.context.date) &&
+        (!n.end || String(n.end) >= String(a.context.date)) &&
+        (!n.region || String(n.region) === String(a.context.region ?? '')),
+    ),
+  }
+  a.version = active.version
+  a.status = 'processing'
+  a.stage = 'Reading panels'
+  a.error = ''
+  db.heartbeat = now()
+
+  const results: OcrResult[] = []
+  const notices: string[] = []
+  for (const img of photos) {
+    const blob = db.blobs.get(img.storage_key) ?? Buffer.alloc(0)
+    const result = recognize(blob, img.id, img.filename)
+    img.status = 'completed'
+    if (result.engine === 'node-preview-stub') {
+      notices.push(`${img.panel} (${img.filename}): Live Tesseract OCR is unavailable in the Node.js preview runtime. Upload a sample image from samples/ or add a reviewer correction.`)
+    } else if (result.lines.length === 0) {
+      notices.push(`No readable text on ${img.panel}. Retake in even light with the label in focus.`)
+    }
+    if (img.info.crop) {
+      notices.push(`${img.panel} uses a selected crop. Check coverage before relying on a reading.`)
+    }
+    results.push(result)
+  }
+
+  const regions: RegionItem[] = results.flatMap((r) => r.lines)
+  const fields: FieldItem[] = extractFields(results)
+  if (fields.some((f) => f.issue.toLowerCase().includes('conflict'))) {
+    notices.push('Conflicting values detected. Check that all photos show the same product.')
+  }
+  const decision = evaluate(active.pack, fields, a.context, regions)
+  const snapshot: Record<string, unknown> = {
+    ...decision,
+    id: a.id,
+    name: a.name,
+    created_at: a.created_at,
+    completed_at: now(),
+    version: a.version,
+    mode: 'demo',
+    context: structuredClone(a.context),
+    pack: structuredClone(active.pack),
+    images: photos.map(imageData),
+    fields,
+    regions,
+    codes: compareCodes(results, fields),
+    engines: results.map((r) => r.engine),
+    notices,
+    parent_id: a.parent_id,
+    revision: null,
+    watermark: WATERMARK,
+    disclaimer: DISCLAIMER,
+    india: guide(a.context, fields),
+  }
+  a.snapshot = snapshot
+  a.status = 'completed'
+  a.stage = 'Report ready'
+  a.outcome = decision.outcome
+  a.needs_review = decision.needs_review
+  a.updated_at = now()
+  checkBatchDone(a)
+}
+
+function checkBatchDone(a: AnalysisRow) {
+  const batchId = a.context.batch_id
+  if (!batchId || a.kind !== 'standard') return
+  const b = db.records.get(String(batchId))
+  if (!b || b.kind !== 'op_batch') return
+  const info = batchInfo(b)
+  if (info.done === info.total) {
+    const c = info.counts
+    notify(
+      a.owner_id,
+      'batch',
+      `Batch ${b.id.slice(0, 8)} finished. ${c.completed ?? 0} completed, ${c.failed ?? 0} failed, ${c.rejected ?? 0} rejected and ${c.cancelled ?? 0} cancelled.`,
+      `batch:${b.id}`,
+    )
+  }
+}
+
+function batchRows(b: GenericRecord) {
+  const rows = (b.data.rows as Array<Record<string, unknown>>) ?? []
+  return rows.map((row) => {
+    const a = row.id ? db.analyses.get(String(row.id)) : undefined
+    if (!a || a.owner_id !== b.owner_id || a.context.batch_id !== b.id) {
+      return { ...row, status: 'rejected', error: row.error || 'Record unavailable.', id: null }
+    }
+    return { ...row, status: a.status, error: a.error, outcome: a.outcome, needs_review: a.needs_review, version: a.version }
+  })
+}
+
+function batchInfo(b: GenericRecord, page = 1, limit = 10) {
+  const rows = batchRows(b)
+  const counts: Record<string, number> = {}
+  for (const r of rows) counts[String(r.status)] = (counts[String(r.status)] ?? 0) + 1
+  const done = ['rejected', 'failed', 'completed', 'cancelled'].reduce((s, k) => s + (counts[k] ?? 0), 0)
+  return {
+    id: b.id,
+    created_at: b.created_at,
+    counts,
+    total: rows.length,
+    done,
+    page,
+    limit,
+    rows: rows.slice((page - 1) * limit, page * limit),
+  }
+}
+
+function parseManifest(content: Buffer, paths: string[]) {
+  if (content.length > 65536) throw { status: 413, message: 'Use a UTF-8 CSV smaller than 64 KiB.' }
+  const text = content.toString('utf8').replace(/^\uFEFF/, '')
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0)
+  if (lines.length < 2) throw { status: 422, message: 'Provide a header row and 1–50 product rows.' }
+  const splitCsv = (line: string) => {
+    const out: string[] = []
+    let cur = '', inQ = false
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++ }
+        else inQ = !inQ
+      } else if (ch === ',' && !inQ) {
+        out.push(cur); cur = ''
+      } else cur += ch
+    }
+    out.push(cur)
+    return out
+  }
+  const header = splitCsv(lines[0]).map((h) => h.trim())
+  const allowed = new Set(['product_key', 'name', 'images', 'category', 'origin'])
+  if (!header.includes('product_key') || !header.includes('images') || header.some((h) => !allowed.has(h))) {
+    throw { status: 422, message: 'Required headers are product_key and images. Optional headers are name, category and origin.' }
+  }
+  const rawRows = lines.slice(1, 51).map((line) => {
+    const cells = splitCsv(line)
+    const obj: Record<string, string> = {}
+    header.forEach((h, idx) => { obj[h] = (cells[idx] ?? '').trim() })
+    return obj
+  })
+  const keyCounts = new Map<string, number>()
+  for (const r of rawRows) keyCounts.set(r.product_key, (keyCounts.get(r.product_key) ?? 0) + 1)
+  return rawRows.map((row) => {
+    const key = row.product_key || ''
+    const name = row.name || key
+    const category = row.category || 'Food'
+    const origin = (row.origin || 'unknown').toLowerCase()
+    const files = (row.images || '').split('|').map((s) => s.trim()).filter(Boolean)
+    let error = ''
+    const indices: number[] = []
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(key)) error = 'Enter a product key of 1–64 letters, numbers, dots, underscores or dashes.'
+    else if ((keyCounts.get(key) ?? 0) > 1) error = 'Duplicate key. Use one row per product.'
+    else if (!['unknown', 'imported', 'domestic'].includes(origin)) error = 'Check origin.'
+    else if (files.length < 1 || files.length > 6) error = 'Map 1–6 different panels for this product.'
+    else {
+      for (const f of files) {
+        const idx = paths.indexOf(f)
+        if (idx === -1) { error = `Missing image — ${f}`; break }
+        indices.push(idx)
+      }
+    }
+    return { product_key: key.slice(0, 64), name: name.slice(0, 120), category: category.slice(0, 50), origin, files, indices: error ? [] : indices, error }
+  })
+}
+
+function versionDto(r: RuleSetRow) {
+  return {
+    version: r.version,
+    pack: r.pack,
+    state: r.state,
+    created_at: r.created_at,
+    reviewer: r.reviewer,
+    reviewer_note: r.reviewer_note,
+    published_at: r.published_at,
+    digest: packDigest(r.pack),
+  }
+}
+
+function sendErr(res: Response, err: unknown) {
+  const e = err as { status?: number; message?: string }
+  res.status(e.status || 500).json({ detail: e.message || 'Could not complete request.' })
+}
+
+// --- Health & capabilities ---
+app.get('/health', (_req, res) => {
+  res.json({ database: 'in-memory', worker: 'online' })
+})
+
+app.get('/api/demo', (_req, res) => {
+  res.json({ enabled: DEMO_ENABLED, oidc: false })
+})
+
+app.post('/api/demo', (req, res) => {
+  if (!DEMO_ENABLED) return res.status(404).json({ detail: 'Demo sign-in is disabled.' })
+  const role = String(req.body?.role || '')
+  const user = Array.from(db.users.values()).find((u) => u.role === role && u.email === `${role}@demo.invalid`)
+  if (!user) return res.status(403).json({ detail: 'This demonstration identity is unavailable.' })
+  if (role === 'manufacturer' && typeof req.body?.msme === 'boolean') {
+    setIndiaPrefs(user, { perspective: req.body.msme ? 'MSME' : 'Manufacturer' })
+  }
+  res.json(issueSession(user, req, res))
+})
+
+app.post('/api/login', (_req, res) => {
+  res.status(401).json({ detail: 'Password login is disabled in the in-memory preview. Choose a demo role below.' })
+})
+
+app.post('/api/logout', (req, res) => {
+  const raw = req.cookies?.ls_session
+  if (typeof raw === 'string' && raw) {
+    const sess = db.sessions.get(digest(raw))
+    if (sess) { audit(sess.user_id, 'session.logout', sess.user_id); db.sessions.delete(digest(raw)) }
+  }
+  res.clearCookie('ls_session', { httpOnly: true, sameSite: 'lax', path: '/' })
+  res.json({ ok: true })
+})
+
+app.get('/api/me', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  res.json(publicUser(user))
+})
+
+app.patch('/api/me', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  if (typeof req.body?.name === 'string' && req.body.name.trim()) user.name = req.body.name.trim().slice(0, 70)
+  if (req.body?.prefs && typeof req.body.prefs === 'object') {
+    for (const k of ['assignment', 'review', 'batch', 'rules'] as const) {
+      if (typeof req.body.prefs[k] === 'boolean') user.prefs[k] = req.body.prefs[k]
+    }
+  }
+  audit(user.id, 'account.preferences', user.id)
+  res.json(publicUser(user))
+})
+
+app.get('/api/capabilities', (req, res) => {
+  if (!requireUser(req, res)) return
+  const active = activeRuleSet()
+  res.json({ version: active?.version ?? null, reviewed: false, scripts: ['English', 'Hindi (Devanagari) · sample fixtures'] })
+})
+
+app.get('/api/readiness', (req, res) => {
+  if (!requireUser(req, res, ['maintainer'])) return
+  res.json({
+    items: [
+      { name: 'Worker', status: 'online', details: 'In-process Node.js queue (preview mode)' },
+      { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
+      { name: 'Private storage', status: 'In-memory', details: 'Preview storage resets when the container restarts.' },
+      { name: 'OCR engine', status: 'Sample fixtures', details: 'Tesseract is unavailable in Node.js preview; sample images are parsed accurately.' },
+      { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },
+      { name: 'Marketplace', status: 'Sandbox', details: 'No authorised live partner configured.' },
+      { name: 'Weighing', status: 'Simulator', details: 'Hardware and reviewed tolerance required.' },
+      { name: 'Nutrition scoring', status: 'Disabled', details: 'Requires a reviewed rubric.' },
+    ],
+  })
+})
+
+app.get('/api/regions', (_req, res) => {
+  res.json(REGIONS)
+})
+
+app.get('/api/notifications', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const list = Array.from(db.records.values())
+    .filter((r) => r.owner_id === user.id && r.kind === 'notification')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((r) => ({ id: r.id, message: r.data.message, created_at: r.created_at, read: r.data.read, analysis_id: r.analysis_id }))
+  res.json(list)
+})
+
+app.post('/api/notifications/:id/read', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const row = db.records.get(req.params.id)
+  if (!row || row.owner_id !== user.id || row.kind !== 'notification') return res.status(404).json({ detail: 'Notification unavailable.' })
+  row.data = { ...row.data, read: true }
+  res.json({ id: row.id, message: row.data.message, created_at: row.created_at, read: true, analysis_id: row.analysis_id })
+})
+
+app.post('/api/feedback', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const rating = Number(req.body?.rating)
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(422).json({ detail: 'Choose a rating from 1 to 5.' })
+  const rec: GenericRecord = {
+    id: uid(), owner_id: user.id, kind: 'feedback', analysis_id: null, unique_key: null,
+    data: { rating, comment: String(req.body?.comment || '').slice(0, 500) }, created_at: now(),
+  }
+  db.records.set(rec.id, rec)
+  res.json({ ok: true })
+})
+
+// --- India guidance ---
+app.get('/api/india', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const p = indiaPrefs(user)
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+})
+
+app.put('/api/india', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const b = req.body ?? {}
+  if (b.perspective !== undefined && !VIEWS.includes(b.perspective)) return res.status(422).json({ detail: 'Select a listed perspective.' })
+  if (b.package !== undefined && !PACKAGES.includes(b.package)) return res.status(422).json({ detail: 'Select a listed package type.' })
+  if (b.region && !REGIONS.includes(b.region)) return res.status(422).json({ detail: 'Select a listed state or UT.' })
+  const patch: Record<string, unknown> = {}
+  for (const k of ['perspective', 'package', 'online', 'category', 'origin', 'region', 'date', 'exception']) {
+    if (b[k] !== undefined && b[k] !== null) patch[k] = b[k]
+  }
+  setIndiaPrefs(user, patch)
+  const p = indiaPrefs(user)
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+})
+
+app.post('/api/india/notes', (req, res) => {
+  const user = requireUser(req, res, ['maintainer'])
+  if (!user) return
+  const b = req.body ?? {}
+  if (!b.rule || String(b.citation || '').trim().length < 5 || String(b.text || '').trim().length < 12) {
+    return res.status(422).json({ detail: 'Check the reference, scope and effective dates.' })
+  }
+  if (b.region && !REGIONS.includes(b.region)) return res.status(422).json({ detail: 'Select a listed state or UT.' })
+  const rec: GenericRecord = {
+    id: uid(), owner_id: user.id, kind: 'india_notice', analysis_id: null, unique_key: null, created_at: now(),
+    data: { rule: b.rule, citation: String(b.citation).trim(), text: String(b.text).trim(), region: b.region || '', start: b.start, end: b.end || null, administrator: user.name },
+  }
+  db.records.set(rec.id, rec)
+  audit(user.id, 'india.note', rec.id)
+  for (const u of db.users.values()) notify(u.id, 'rules', `New reference note for ${b.rule}. See India rules.`, rec.id)
+  const p = indiaPrefs(user)
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+})
+
+// --- Analyses ---
+app.post('/api/sample', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  try {
+    const a = createAnalysis(user, 'Classic salted potato chips', { category: 'Food', origin: 'domestic' })
+    for (const p of ['front', 'back']) {
+      const file = path.resolve('samples', `${p}.png`)
+      attachImage(a, fs.readFileSync(file), `${p}.png`, p.charAt(0).toUpperCase() + p.slice(1))
+    }
+    processAnalysis(a)
+    res.json(detail(a))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.post('/api/analyses', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const ctx = (req.body?.context ?? {}) as Record<string, unknown>
+  if (ctx.region && !REGIONS.includes(String(ctx.region))) return res.status(422).json({ detail: 'Select a listed region or leave blank.' })
+  if (typeof ctx.online === 'string') ctx.online = ctx.online === 'true'
+  const a = createAnalysis(user, String(req.body?.name ?? ''), ctx)
+  res.json(detail(a))
+})
+
+app.get('/api/analyses', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const q = String(req.query.q ?? '').toLowerCase()
+  const status = String(req.query.status ?? '')
+  const review = req.query.review === 'true' ? true : req.query.review === 'false' ? false : null
+  const page = Math.max(1, Number(req.query.page || 1))
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)))
+  let rows = scopedAnalyses(user).filter((a) => ['standard', 'revision'].includes(a.kind))
+  if (q) rows = rows.filter((a) => a.name.toLowerCase().includes(q) || a.id.includes(q))
+  if (status) rows = rows.filter((a) => a.status === status)
+  if (review !== null) rows = rows.filter((a) => a.needs_review === review)
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at))
+  res.json({ total: rows.length, items: rows.slice((page - 1) * limit, page * limit).map(summary) })
+})
+
+app.get('/api/analyses/:id', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
+  res.json(detail(a))
+})
+
+app.post('/api/analyses/:id/images', upload.single('file'), (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id, true)
+  if (!a || a.owner_id !== user.id || a.status !== 'draft') return res.status(409).json({ detail: 'Only your unsubmitted draft can be changed.' })
+  if (!req.file) return res.status(422).json({ detail: 'Choose an image file.' })
+  try {
+    const crop = req.body?.crop ? JSON.parse(String(req.body.crop)) : null
+    const img = attachImage(a, req.file.buffer, req.file.originalname, String(req.body?.panel || 'Other'), Number(req.body?.rotation || 0), Array.isArray(crop) ? crop : null)
+    res.json(imageData(img))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.delete('/api/analyses/:aid/images/:iid', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.aid, true)
+  if (!a || a.owner_id !== user.id || a.status !== 'draft') return res.status(409).json({ detail: 'Only your unsubmitted draft can be changed.' })
+  const img = db.images.get(req.params.iid)
+  if (!img || img.analysis_id !== a.id) return res.status(404).json({ detail: 'Image unavailable.' })
+  db.blobs.delete(img.storage_key)
+  db.images.delete(img.id)
+  res.json({ removed: true })
+})
+
+app.get('/api/images/:iid', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const img = db.images.get(req.params.iid)
+  if (!img) return res.status(404).json({ detail: 'Record unavailable.' })
+  if (!accessibleAnalysis(user, img.analysis_id)) return res.status(404).json({ detail: 'Record unavailable.' })
+  const blob = db.blobs.get(img.storage_key)
+  if (!blob) return res.status(404).json({ detail: 'Image unavailable.' })
+  res.setHeader('Content-Type', img.media_type)
+  res.send(blob)
+})
+
+app.post('/api/analyses/:id/submit', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id, true)
+  if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
+  if (a.owner_id !== user.id) return res.status(403).json({ detail: 'Only the owner may submit.' })
+  try {
+    if (a.status === 'draft') processAnalysis(a)
+    res.json(detail(a))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.post('/api/analyses/:id/retry', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
+  if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed analyses can be retried.' })
+  try {
+    a.status = 'draft'
+    processAnalysis(a)
+    res.json(detail(a))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.post('/api/analyses/:id/rescan', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const parent = accessibleAnalysis(user, req.params.id, true)
+  if (!parent) return res.status(404).json({ detail: 'Record unavailable.' })
+  const a = createAnalysis(user, parent.name, structuredClone(parent.context))
+  a.parent_id = parent.id
+  res.json(detail(a))
+})
+
+app.get('/api/analyses/:id/report.:ext', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
+  if (!a.snapshot) return res.status(409).json({ detail: 'Wait for the report to finish.' })
+  const ext = req.params.ext
+  res.setHeader('Content-Disposition', `attachment; filename="LabelSure-${a.id}.${ext}"`)
+  if (ext === 'json') return res.json(a.snapshot)
+  if (ext === 'pdf') {
+    const pdf = renderReportPdf(a.snapshot)
+    res.setHeader('Content-Type', 'application/pdf')
+    return res.send(pdf)
+  }
+  res.status(404).json({ detail: 'Unsupported format.' })
+})
+
+// --- Review & inspectors ---
+app.get('/api/inspectors', (req, res) => {
+  if (!requireUser(req, res, ['manufacturer', 'inspector'])) return
+  res.json(Array.from(db.users.values()).filter((u) => u.role === 'inspector' && u.active).map((u) => ({ id: u.id, name: u.name })))
+})
+
+app.post('/api/analyses/:id/assign', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id, true)
+  if (!a || a.status !== 'completed' || !a.snapshot) return res.status(409).json({ detail: 'Finish processing before starting review.' })
+  if (a.owner_id !== user.id) return res.status(403).json({ detail: 'Only the owner can assign this case.' })
+  if (a.snapshot.revision) return res.status(409).json({ detail: 'Change the assignment on the source analysis.' })
+  const targetId = String(req.body?.inspector_id || '') || null
+  const target = targetId ? db.users.get(targetId) : null
+  if (targetId && (!target || target.role !== 'inspector' || !target.active)) return res.status(422).json({ detail: 'Select an active inspector.' })
+  a.assigned_id = targetId
+  for (const child of db.analyses.values()) {
+    if (child.parent_id === a.id && child.owner_id === user.id && child.snapshot?.revision) child.assigned_id = targetId
+  }
+  audit(user.id, `assign:${targetId ?? 'none'}`, a.id)
+  if (target) notify(target.id, 'assignment', 'A label inspection was assigned to you.', uid(), a.id)
+  res.json(detail(a))
+})
+
+function validateCorrection(body: Record<string, unknown>, snapshot: Record<string, unknown>): FieldItem | null {
+  const key = String(body.field_key ?? '').trim()
+  const val = String(body.value ?? '').trim()
+  const unit = String(body.unit ?? '').trim()
+  const regionIds = Array.isArray(body.region_ids) ? (body.region_ids as string[]) : []
+  const regions = (snapshot.regions as RegionItem[]) ?? []
+  const idx = new Map(regions.map((r) => [r.id, r]))
+  if (new Set(regionIds).size !== regionIds.length || regionIds.some((id) => !idx.has(id))) {
+    throw { status: 422, message: 'Select evidence from this report.' }
+  }
+  if (!key && !val && !unit) return null
+  if (!LABELS[key] || !val || !regionIds.length) throw { status: 422, message: 'Choose a supported field, a corrected value and its evidence.' }
+  if (key === 'net_quantity' || key === 'mrp') {
+    const allowed = key === 'mrp' ? new Set(['INR']) : UNITS
+    if (!allowed.has(unit) || !/^-?[0-9]{1,18}(?:\.[0-9]{1,9})?$/.test(val)) {
+      throw { status: 422, message: 'Use a decimal value and the unit printed on the label.' }
+    }
+  }
+  return {
+    key,
+    label: LABELS[key],
+    value: val,
+    unit,
+    raw: regionIds.map((r) => idx.get(r)!.text).join('\n'),
+    region_ids: regionIds,
+    confidence: null,
+    issue: '',
+    source: 'reviewer',
+  }
+}
+
+app.post('/api/analyses/:id/flags', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id, true)
+  if (!a || a.status !== 'completed' || !a.snapshot) return res.status(409).json({ detail: 'Finish processing before starting review.' })
+  const note = String(req.body?.note ?? '').trim()
+  if (!note) return res.status(422).json({ detail: 'Enter a note.' })
+  try {
+    validateCorrection(req.body, a.snapshot)
+  } catch (err) {
+    return sendErr(res, err)
+  }
+  const flag: FlagRow = {
+    id: uid(),
+    analysis_id: a.id,
+    actor_id: user.id,
+    created_at: now(),
+    status: 'open',
+    reviewer_id: null,
+    decided_at: null,
+    revision_id: null,
+    data: {
+      note,
+      field_key: String(req.body?.field_key ?? '').trim(),
+      value: String(req.body?.value ?? '').trim(),
+      unit: String(req.body?.unit ?? '').trim(),
+      region_ids: Array.isArray(req.body?.region_ids) ? req.body.region_ids : [],
+      actor: user.name,
+      decision: '',
+    },
+  }
+  db.flags.set(flag.id, flag)
+  a.needs_review = true
+  a.updated_at = now()
+  audit(user.id, 'review.open', flag.id)
+  for (const person of new Set([a.owner_id, a.assigned_id].filter((x): x is string => !!x && x !== user.id))) {
+    notify(person, 'review', 'A new review flag needs attention.', flag.id, a.id)
+  }
+  res.json(detail(a))
+})
+
+app.post('/api/analyses/:aid/flags/:fid/decide', (req, res) => {
+  const user = requireUser(req, res, ['inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.aid, true)
+  if (!a || a.status !== 'completed' || !a.snapshot) return res.status(409).json({ detail: 'Finish processing before starting review.' })
+  const flag = db.flags.get(req.params.fid)
+  if (!flag || flag.analysis_id !== a.id) return res.status(404).json({ detail: 'Flag unavailable.' })
+  if (flag.status !== 'open') return res.status(409).json({ detail: 'A decision has already been recorded.' })
+  const decision = String(req.body?.decision ?? '')
+  const reason = String(req.body?.reason ?? '').trim()
+  if (!['accept', 'reject', 'resolve'].includes(decision) || !reason) return res.status(422).json({ detail: 'Select a valid decision and enter a reason.' })
+  const isProposal = Boolean(flag.data.field_key)
+  if (isProposal === (decision === 'resolve')) return res.status(422).json({ detail: 'Accept or reject a proposed correction. Resolve a note.' })
+  if (decision === 'accept') {
+    const snap = structuredClone(a.snapshot) as Record<string, unknown>
+    const after = validateCorrection(flag.data, snap)!
+    const origFields = snap.fields as FieldItem[]
+    const before = origFields.filter((f) => f.key === after.key)
+    const nextFields = [...origFields.filter((f) => f.key !== after.key), after]
+    const outcome = evaluate(snap.pack as Pack, nextFields, snap.context as Record<string, unknown>, snap.regions as RegionItem[])
+    const revId = uid()
+    const rev: AnalysisRow = {
+      id: revId,
+      owner_id: a.owner_id,
+      assigned_id: a.assigned_id,
+      kind: 'revision',
+      name: a.name,
+      context: structuredClone(a.context),
+      created_at: now(),
+      updated_at: now(),
+      status: 'completed',
+      stage: 'Report ready',
+      error: '',
+      version: a.version,
+      outcome: outcome.outcome,
+      needs_review: outcome.needs_review,
+      parent_id: a.id,
+      snapshot: {
+        ...snap,
+        ...outcome,
+        id: revId,
+        parent_id: a.id,
+        created_at: now(),
+        completed_at: now(),
+        fields: nextFields,
+        revision: { field_key: after.key, before, after, actor: user.name, reason, proposal: flag.data.note, proposed_by: flag.data.actor, flag_id: flag.id },
+        india: guide(a.context, nextFields),
+      },
+    }
+    db.analyses.set(rev.id, rev)
+    flag.revision_id = rev.id
+  }
+  flag.status = decision === 'accept' ? 'accepted' : decision === 'reject' ? 'rejected' : 'resolved'
+  flag.data = { ...flag.data, decision: reason, reviewer: user.name }
+  flag.reviewer_id = user.id
+  flag.decided_at = now()
+  a.updated_at = now()
+  const hasOpen = Array.from(db.flags.values()).some((f) => f.analysis_id === a.id && f.status === 'open')
+  a.needs_review = Boolean(hasOpen || (a.snapshot.needs_review && !flag.revision_id))
+  audit(user.id, `review.${flag.status}`, flag.id)
+  for (const person of new Set([a.owner_id, a.assigned_id].filter((x): x is string => !!x && x !== user.id))) {
+    notify(person, 'review', `Review flag ${flag.status}.`, `decision-${flag.id}`, a.id)
+  }
+  res.json(detail(a))
+})
+
+// --- Rule Library ---
+app.get('/api/rules', (req, res) => {
+  if (!requireUser(req, res, ['maintainer'])) return
+  res.json(Array.from(db.ruleSets.values()).sort((a, b) => b.version - a.version).map(versionDto))
+})
+
+app.post('/api/rules', (req, res) => {
+  const user = requireUser(req, res, ['maintainer'])
+  if (!user) return
+  if (Array.from(db.ruleSets.values()).some((r) => r.state === 'draft')) return res.status(409).json({ detail: 'A draft already exists. Resume editing it.' })
+  const active = activeRuleSet()
+  const nextVersion = Math.max(0, ...Array.from(db.ruleSets.keys())) + 1
+  const pack: Pack = { ...structuredClone(active!.pack), version: nextVersion }
+  const row: RuleSetRow = {
+    version: nextVersion, created_at: now(), state: 'draft', pack,
+    reviewer: '', reviewer_id: null, reviewer_note: '', published_at: '',
+  }
+  db.ruleSets.set(nextVersion, row)
+  audit(user.id, 'rules.create', String(nextVersion))
+  res.json(versionDto(row))
+})
+
+app.post('/api/rules/:version/validate', (req, res) => {
+  if (!requireUser(req, res, ['maintainer'])) return
+  const v = Number(req.params.version)
+  if (!db.ruleSets.has(v)) return res.status(404).json({ detail: 'Version unavailable.' })
+  const result = validatePack(req.body?.pack, v)
+  res.json({ valid: result.valid, errors: result.errors, fixtures: result.fixtures })
+})
+
+app.put('/api/rules/:version', (req, res) => {
+  const user = requireUser(req, res, ['maintainer'])
+  if (!user) return
+  const v = Number(req.params.version)
+  const row = db.ruleSets.get(v)
+  if (!row) return res.status(404).json({ detail: 'Version unavailable.' })
+  if (row.state !== 'draft') return res.status(409).json({ detail: 'Published versions are immutable. Create a draft.' })
+  if (req.body?.expected_digest && req.body.expected_digest !== packDigest(row.pack)) {
+    return res.status(409).json({ detail: 'The draft has changed. Reload it and review the differences.' })
+  }
+  const result = validatePack(req.body?.pack, v)
+  if (!result.valid || !result.pack) return res.status(422).json({ detail: result.errors.join(' ') })
+  row.pack = result.pack
+  audit(user.id, 'rules.save', String(v))
+  res.json(versionDto(row))
+})
+
+app.post('/api/rules/:version/publish', (req, res) => {
+  const user = requireUser(req, res, ['maintainer'])
+  if (!user) return
+  const v = Number(req.params.version)
+  const row = db.ruleSets.get(v)
+  if (!row) return res.status(404).json({ detail: 'Version unavailable.' })
+  if (row.state !== 'draft') return res.status(409).json({ detail: 'Published versions are immutable. Create a draft.' })
+  const result = validatePack(row.pack, v)
+  if (!result.valid || !result.fixtures.length) return res.status(422).json({ detail: 'Run and pass all required fixtures first.' })
+  const prev = activeRuleSet()
+  if (prev) prev.state = 'archived'
+  row.state = 'published'
+  row.reviewer_id = user.id
+  row.reviewer = user.name
+  row.reviewer_note = String(req.body?.reviewer_note ?? '').trim()
+  row.published_at = now()
+  audit(user.id, 'rules.publish', String(v))
+  for (const u of db.users.values()) {
+    if (u.active && u.role !== 'consumer') notify(u.id, 'rules', `Demo rules v${v} now apply to new submissions.`, String(v))
+  }
+  res.json(versionDto(row))
+})
+
+// --- Batches ---
+app.post('/api/batches/validate', upload.single('manifest'), (req, res) => {
+  if (!requireUser(req, res, ['manufacturer', 'inspector'])) return
+  if (!req.file) return res.status(422).json({ detail: 'Upload a CSV manifest.' })
+  const rawPaths = req.body?.paths
+  const paths = Array.isArray(rawPaths) ? rawPaths.map(String) : rawPaths ? [String(rawPaths)] : []
+  try {
+    res.json({ rows: parseManifest(req.file.buffer, paths) })
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { name: 'images', maxCount: 100 }]), (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined
+  const manifest = files?.manifest?.[0]
+  const images = files?.images ?? []
+  if (!manifest) return res.status(422).json({ detail: 'Upload a CSV manifest.' })
+  const rawPaths = req.body?.paths
+  const paths = Array.isArray(rawPaths) ? rawPaths.map(String) : rawPaths ? [String(rawPaths)] : []
+  try {
+    const rows = parseManifest(manifest.buffer, paths)
+    const batchId = uid()
+    const batchRec: GenericRecord = { id: batchId, owner_id: user.id, kind: 'op_batch', analysis_id: null, unique_key: null, created_at: now(), data: { rows: [] } }
+    db.records.set(batchId, batchRec)
+    const children = rows.map((r) => {
+      const entry: Record<string, unknown> = { product_key: r.product_key, name: r.name, error: r.error, id: null }
+      if (!r.error) {
+        try {
+          const a = createAnalysis(user, r.name, { category: r.category, origin: r.origin, batch_id: batchId })
+          r.indices.forEach((fileIdx, i) => {
+            const f = images[fileIdx]
+            attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other')
+          })
+          processAnalysis(a)
+          entry.id = a.id
+        } catch (err) {
+          entry.error = String((err as { message?: string }).message ?? 'Failed to attach image.')
+        }
+      }
+      return entry
+    })
+    batchRec.data.rows = children
+    audit(user.id, 'batch.create', batchId)
+    res.json(batchInfo(batchRec))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.get('/api/batches', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const page = Math.max(1, Number(req.query.page || 1))
+  const list = Array.from(db.records.values())
+    .filter((r) => r.owner_id === user.id && r.kind === 'op_batch')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const slice = list.slice((page - 1) * 8, page * 8 + 1)
+  res.json({
+    items: slice.slice(0, 8).map((b) => ({ id: b.id, created_at: b.created_at, total: ((b.data.rows as unknown[]) ?? []).length })),
+    has_more: slice.length > 8,
+  })
+})
+
+app.get('/api/batches/:id', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const b = db.records.get(req.params.id)
+  if (!b || b.owner_id !== user.id || b.kind !== 'op_batch') return res.status(404).json({ detail: 'Record unavailable.' })
+  res.json(batchInfo(b, Math.max(1, Number(req.query.page || 1))))
+})
+
+app.post('/api/batches/:bid/rows/:aid/:action', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const b = db.records.get(req.params.bid)
+  const a = db.analyses.get(req.params.aid)
+  if (!b || b.owner_id !== user.id || !a || a.owner_id !== user.id) return res.status(404).json({ detail: 'Batch row unavailable.' })
+  if (req.params.action === 'cancel') {
+    if (a.status !== 'queued') return res.status(409).json({ detail: 'Only queued rows can be cancelled.' })
+    a.status = 'cancelled'
+  } else {
+    if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed jobs can be retried.' })
+    a.status = 'draft'
+    processAnalysis(a)
+  }
+  res.json({ status: a.status })
+})
+
+app.get('/api/batches/:id/summary.csv', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const b = db.records.get(req.params.id)
+  if (!b || b.owner_id !== user.id || b.kind !== 'op_batch') return res.status(404).json({ detail: 'Record unavailable.' })
+  const rows = batchRows(b) as Array<Record<string, unknown>>
+  const cols = ['product_key', 'name', 'id', 'status', 'outcome', 'version', 'needs_review', 'error']
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const csv = [[...cols, 'mode', 'scope'].map(esc).join(','), ...rows.map((r) => [...cols.map((c) => esc(r[c])), esc(WATERMARK), esc(DISCLAIMER)].join(','))].join('\n')
+  res.setHeader('Content-Type', 'text/csv')
+  res.setHeader('Content-Disposition', `attachment; filename="batch-${b.id}.csv"`)
+  res.send('\uFEFF' + csv)
+})
+
+// --- Partner sandbox keys ---
+function tokenDto(r: GenericRecord) {
+  const today = now().slice(0, 10)
+  return {
+    id: r.id,
+    created_at: r.created_at,
+    label: r.data.label,
+    scopes: r.data.scopes,
+    expires: r.data.expires,
+    revoked: r.data.revoked ?? null,
+    daily_quota: PARTNER_QUOTA,
+    used: r.data.day === today ? Number(r.data.used ?? 0) : 0,
+  }
+}
+
+app.get('/api/partner-keys', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const items = Array.from(db.records.values())
+    .filter((r) => r.kind === 'op_token' && r.owner_id === user.id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map(tokenDto)
+  res.json(items)
+})
+
+app.post('/api/partner-keys', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const label = String(req.body?.label ?? '').trim()
+  const scopes = Array.isArray(req.body?.scopes) ? req.body.scopes.filter((s: string) => ['submit', 'status', 'report', 'prelisting'].includes(s)) : []
+  if (!label || !scopes.length) return res.status(422).json({ detail: 'Enter a label and choose at least one scope.' })
+  const tokenId = uid()
+  const token = `ls_${tokenId}.${crypto.randomBytes(24).toString('base64url')}`
+  const expires = new Date(Date.now() + 30 * 86400 * 1000).toISOString().slice(0, 10)
+  const rec: GenericRecord = {
+    id: tokenId, owner_id: user.id, kind: 'op_token', analysis_id: null, unique_key: null, created_at: now(),
+    data: { label, scopes: Array.from(new Set(scopes)).sort(), digest: digest(token), expires, used: 0 },
+  }
+  db.records.set(tokenId, rec)
+  audit(user.id, 'partner.issue', tokenId)
+  res.json({ ...tokenDto(rec), token })
+})
+
+app.delete('/api/partner-keys/:id', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const rec = db.records.get(req.params.id)
+  if (!rec || rec.owner_id !== user.id || rec.kind !== 'op_token') return res.status(404).json({ detail: 'Record unavailable.' })
+  rec.data = { ...rec.data, revoked: now() }
+  res.json(tokenDto(rec))
+})
+
+app.post('/api/v1/:mode', upload.array('images', 6), (req, res) => {
+  const scope = req.params.mode === 'prelisting' ? 'prelisting' : 'submit'
+  const auth = String(req.headers.authorization || '')
+  const m = auth.match(/^Bearer (ls_([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+)$/i)
+  if (!m) return res.status(401).json({ detail: 'A valid partner sandbox token is required.' })
+  const rec = db.records.get(m[2])
+  if (!rec || rec.kind !== 'op_token' || rec.data.revoked || digest(m[1]) !== rec.data.digest) {
+    return res.status(401).json({ detail: 'A valid partner sandbox token is required.' })
+  }
+  if (!(rec.data.scopes as string[]).includes(scope)) return res.status(403).json({ detail: `Token lacks ${scope} scope.` })
+  const user = db.users.get(rec.owner_id)!
+  try {
+    const listing = JSON.parse(String(req.body?.listing || '{}'))
+    const a = createAnalysis(user, String(listing.name || 'Partner submission'), {
+      category: listing.category || 'Food', origin: listing.origin || 'unknown', source: 'partner sandbox',
+    })
+    const imgs = (req.files as Express.Multer.File[]) ?? []
+    if (!imgs.length) return res.status(422).json({ detail: 'Provide 1–6 images.' })
+    imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
+    processAnalysis(a)
+    rec.data.day = now().slice(0, 10)
+    rec.data.used = Number(rec.data.used ?? 0) + 1
+    res.json({ id: a.id, status: a.status, mode: 'demo', environment: 'partner sandbox', error: a.error, type: scope, version: a.version, outcome: a.outcome, needs_review: a.needs_review, disclaimer: DISCLAIMER, watermark: WATERMARK, replayed: false })
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+// --- Analytics ---
+app.get('/api/analytics', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector', 'maintainer'])
+  if (!user) return
+  const aggregateOnly = user.role === 'maintainer'
+  const category = String(req.query.category ?? '')
+  const region = String(req.query.region ?? '')
+  const state = String(req.query.state ?? 'all')
+  const rule = String(req.query.rule ?? '')
+  const version = req.query.version ? Number(req.query.version) : null
+  const page = Math.max(1, Number(req.query.page || 1))
+  const list = (aggregateOnly ? Array.from(db.analyses.values()) : scopedAnalyses(user)).filter(
+    (a) => ['standard', 'revision'].includes(a.kind) && a.status === 'completed' && a.snapshot,
+  )
+  const total: Record<string, number> = {}
+  const byArea = new Map<string, Record<string, number>>()
+  const byRule = new Map<string, Record<string, number>>()
+  const byDay = new Map<string, Record<string, number>>()
+  const titles = new Map<string, string>()
+  const categories = new Set<string>()
+  const versions = new Set<number>()
+  const items: Array<Record<string, unknown>> = []
+  for (const a of list) {
+    const snap = a.snapshot!
+    const cat = String(a.context.category ?? '')
+    const area = String(a.context.region ?? '')
+    if (cat) categories.add(cat)
+    if (a.version) versions.add(a.version)
+    if (category && category !== cat) continue
+    if (region && region !== area) continue
+    if (version !== null && version !== a.version) continue
+    if (state === 'pending' && !a.needs_review) continue
+    if (state === 'clear' && a.needs_review) continue
+    if (state === 'revised' && !snap.revision) continue
+    const checks = (snap.checks as Array<Record<string, unknown>>) ?? []
+    if (rule && !checks.some((c) => c.id === rule && c.outcome === 'Fail')) continue
+    const inc = (m: Record<string, number>, k: string, v = 1) => { m[k] = (m[k] ?? 0) + v }
+    const unresolved = checks.some((c) => c.outcome === 'Unverified')
+    const stats = { total: 1, pending: a.needs_review ? 1 : 0, uncertain: unresolved ? 1 : 0, suspected: a.outcome === 'Fail' ? 1 : 0, reviewed: 0 }
+    for (const [k, v] of Object.entries(stats)) inc(total, k, v)
+    const day = a.created_at.slice(0, 10)
+    const dObj = byDay.get(day) ?? {}
+    for (const [k, v] of Object.entries(stats)) inc(dObj, k, v)
+    byDay.set(day, dObj)
+    if (REGIONS.includes(area)) {
+      const aObj = byArea.get(area) ?? {}
+      for (const [k, v] of Object.entries(stats)) inc(aObj, k, v)
+      byArea.set(area, aObj)
+    }
+    for (const c of checks) {
+      const id = String(c.id)
+      titles.set(id, String(c.title))
+      const rObj = byRule.get(id) ?? {}
+      inc(rObj, 'total', 1)
+      inc(rObj, String(c.outcome), 1)
+      byRule.set(id, rObj)
+    }
+    if (!aggregateOnly && (page - 1) * 10 < total.total && total.total <= page * 10) {
+      items.push({ id: a.id, name: a.name, date: day, outcome: a.outcome, pending: a.needs_review, version: a.version })
+    }
+  }
+  const priv = aggregateOnly || Boolean(region)
+  const suppressed = priv && (total.total ?? 0) < REGION_MIN_COUNT
+  res.json({
+    mode: 'demo',
+    minimum: REGION_MIN_COUNT,
+    suppressed,
+    aggregate_only: aggregateOnly,
+    categories: Array.from(categories).sort(),
+    versions: Array.from(versions).sort((a, b) => a - b),
+    items: suppressed ? [] : items,
+    volume: suppressed ? {} : total,
+    map: TILES.map(([code, name, x, y]) => {
+      const c = byArea.get(name) ?? {}
+      return (c.total ?? 0) >= REGION_MIN_COUNT ? { code, name, x, y, ...c } : { code, name, x, y }
+    }),
+    rules: Array.from(byRule.entries()).map(([id, v]) => ({ id, title: titles.get(id), ...v })),
+    trend: Array.from(byDay.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v })),
+  })
+})
+
+// --- Nutrition & scale simulator ---
+app.get('/api/nutrition/:id', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
+  const pack = a.snapshot.pack as Pack
+  res.json({
+    analysis_id: a.id, name: a.name, completed_at: a.snapshot.completed_at, mode: a.snapshot.mode,
+    version: a.version, disclaimer: DISCLAIMER, watermark: WATERMARK,
+    ...parseNutrition(a.snapshot.regions as RegionItem[], pack.threshold),
+  })
+})
+
+app.get('/api/scale/:id', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
+  const readings = Array.from(db.records.values())
+    .filter((r) => r.analysis_id === a.id && r.kind === 'simulation')
+    .sort((x, y) => y.created_at.localeCompare(x.created_at))
+    .map((r) => ({ id: r.id, ...r.data }))
+  res.json({ analysis_id: a.id, name: a.name, completed_at: a.snapshot.completed_at, mode: a.snapshot.mode, version: a.version, disclaimer: DISCLAIMER, watermark: WATERMARK, readings })
+})
+
+app.post('/api/scale/:id', (req, res) => {
+  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  if (!user) return
+  const a = accessibleAnalysis(user, req.params.id)
+  if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
+  const b = req.body ?? {}
+  if (b.connected === false) return res.status(409).json({ detail: 'Simulator disconnected. Reconnect and retry. No reading was saved.' })
+  const gross = Number(b.gross), tare = Number(b.tare)
+  if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(tare) || tare < 0 || tare > gross) {
+    return res.status(422).json({ detail: 'Tare must be at most the gross mass.' })
+  }
+  const today = now().slice(0, 10)
+  const calibration = b.calibrated_until ? (String(b.calibrated_until) >= today ? 'current' : 'expired') : 'unknown'
+  const reason = calibration !== 'current'
+    ? 'A current calibration is required.'
+    : !b.declared
+      ? 'Enter the declared mass for comparison.'
+      : 'No reviewed maximum permissible error rule is configured.'
+  const data = {
+    instrument: String(b.instrument || 'Simulator'),
+    calibrated_until: b.calibrated_until || null,
+    connected: true,
+    unit: b.unit === 'kg' ? 'kg' : 'g',
+    gross: String(gross),
+    tare: String(tare),
+    declared: b.declared ? String(b.declared) : null,
+    sampling: String(b.sampling || ''),
+    mode: 'simulator',
+    recorded_at: now(),
+    calibration,
+    net: String(Number((gross - tare).toFixed(6))),
+    comparison: null,
+    reason,
+    rule_version: null,
+  }
+  const id = uid()
+  db.records.set(id, { id, owner_id: user.id, kind: 'simulation', analysis_id: a.id, data, unique_key: null, created_at: now() })
+  res.status(201).json({ id, ...data })
+})
+
+// --- Complaints ---
+function complaintDto(r: GenericRecord, a: AnalysisRow, user: User) {
+  const history = (r.data.history as Array<Record<string, unknown>>) ?? []
+  const state = String(history[history.length - 1]?.status ?? 'Received')
+  const options: string[] = []
+  if (!['Resolved', 'Duplicate', 'Closed'].includes(state)) {
+    if (['In review', 'Received'].includes(state)) options.push('In review')
+    options.push('Investigating')
+    if (state !== 'Escalated') options.push('Escalated')
+    if (['Investigating', 'Escalated'].includes(state)) options.push('Resolved')
+    options.push('Closed')
+  }
+  return {
+    id: r.id, analysis_id: a.id, created_at: r.created_at, processing: a.status,
+    issue: r.data.issue, product: a.name, status: state, history, contact: r.data.contact,
+    region: r.data.region, desk: r.data.desk ?? 'General review',
+    next_steps: user.role === 'inspector' ? options : [],
+    investigation: user.role === 'inspector' ? (r.data.investigation ?? []) : [],
+    possible_duplicate: user.role === 'inspector' ? (r.data.possible_duplicate ?? null) : null,
+  }
+}
+
+app.get('/api/complaints', (req, res) => {
+  const user = requireUser(req, res, ['consumer', 'inspector'])
+  if (!user) return
+  const offset = Math.max(0, Number(req.query.offset || 0))
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit || 20)))
+  const list = Array.from(db.records.values())
+    .filter((r) => r.kind === 'complaint')
+    .map((r) => ({ r, a: r.analysis_id ? db.analyses.get(r.analysis_id) : undefined }))
+    .filter((x): x is { r: GenericRecord; a: AnalysisRow } =>
+      Boolean(x.a && (user.role === 'consumer' ? x.r.owner_id === user.id : x.a.assigned_id === user.id)),
+    )
+    .sort((x, y) => y.r.created_at.localeCompare(x.r.created_at))
+  const slice = list.slice(offset, offset + limit + 1)
+  res.json({ items: slice.slice(0, limit).map((x) => complaintDto(x.r, x.a, user)), more: slice.length > limit })
+})
+
+app.get('/api/complaints/:id', (req, res) => {
+  const user = requireUser(req, res, ['consumer', 'inspector'])
+  if (!user) return
+  const r = db.records.get(req.params.id)
+  const a = r?.analysis_id ? db.analyses.get(r.analysis_id) : undefined
+  if (!r || !a || r.kind !== 'complaint') return res.status(404).json({ detail: 'Receipt unavailable.' })
+  if (user.role === 'consumer' ? r.owner_id !== user.id : a.assigned_id !== user.id) return res.status(404).json({ detail: 'Receipt unavailable.' })
+  res.json(complaintDto(r, a, user))
+})
+
+app.post('/api/complaints', upload.array('images', 6), (req, res) => {
+  const user = requireUser(req, res, ['consumer'])
+  if (!user) return
+  const imgs = (req.files as Express.Multer.File[]) ?? []
+  const product = String(req.body?.product ?? '').trim()
+  const issue = String(req.body?.issue ?? '').trim()
+  if (req.body?.demo !== 'true' && req.body?.demo !== true) return res.status(422).json({ detail: 'Select demonstration screening to submit this private receipt.' })
+  if (!imgs.length || !product || !issue) return res.status(422).json({ detail: 'Enter the product and issue, and add one to six photos.' })
+  const officer = Array.from(db.users.values()).find((u) => u.role === 'inspector' && u.active)
+  if (!officer) return res.status(503).json({ detail: 'No active inspector for this desk.' })
+  try {
+    const a = createAnalysis(user, product, { category: 'Other', origin: 'unknown', mode: 'demo' }, 'complaint')
+    a.assigned_id = officer.id
+    imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
+    processAnalysis(a)
+    const id = uid()
+    const created = now()
+    const region = String(req.body?.region ?? '').trim()
+    const rec: GenericRecord = {
+      id, owner_id: user.id, kind: 'complaint', analysis_id: a.id, unique_key: null, created_at: created,
+      data: {
+        issue, contact: String(req.body?.contact ?? '').trim(), region,
+        desk: region ? `${region} review` : 'General review',
+        history: [{ status: 'Received', at: created, note: 'Assigned for private review.' }],
+        investigation: [], possible_duplicate: null,
+      },
+    }
+    db.records.set(id, rec)
+    notify(officer.id, 'assignment', 'A private complaint is ready for triage.', `complaint:${id}`, a.id)
+    res.status(201).json(complaintDto(rec, a, user))
+  } catch (err) {
+    sendErr(res, err)
+  }
+})
+
+app.post('/api/complaints/:id/triage', (req, res) => {
+  const user = requireUser(req, res, ['inspector'])
+  if (!user) return
+  const r = db.records.get(req.params.id)
+  const a = r?.analysis_id ? db.analyses.get(r.analysis_id) : undefined
+  if (!r || !a || r.kind !== 'complaint' || a.assigned_id !== user.id) return res.status(404).json({ detail: 'Receipt unavailable.' })
+  const history = (r.data.history as Array<Record<string, unknown>>) ?? []
+  const note = String(req.body?.note ?? '').trim()
+  const status = String(req.body?.status ?? '')
+  if (!note || !status) return res.status(422).json({ detail: 'Enter a status and note.' })
+  const at = now()
+  const inv = [...((r.data.investigation as Array<Record<string, unknown>>) ?? [])]
+  if (req.body?.investigation) inv.push({ status, at, note: String(req.body.investigation).trim() })
+  r.data = { ...r.data, history: [...history, { status, at, note }], investigation: inv }
+  notify(r.owner_id, 'review', `Complaint status updated to ${status}.`, `triage:${r.id}:${history.length}`, a.id)
+  res.json(complaintDto(r, a, user))
+})
+
+// --- Serve frontend (Vite middleware in dev, static dist in prod) ---
+const distDir = path.resolve('frontend/dist')
+const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distDir, 'index.html'))
+
+if (isProd) {
+  app.use(express.static(distDir))
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api/')) return res.status(404).json({ detail: 'Not found.' })
+    res.sendFile(path.join(distDir, 'index.html'))
+  })
+} else {
+  const vite = await createViteServer({
+    root: path.resolve('frontend'),
+    configFile: path.resolve('frontend/vite.config.js'),
+    server: { middlewareMode: true, host: '0.0.0.0', port: PORT, allowedHosts: true },
+    appType: 'spa',
+  })
+  app.use(vite.middlewares)
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`LabelSure server listening on http://0.0.0.0:${PORT}`)
+})

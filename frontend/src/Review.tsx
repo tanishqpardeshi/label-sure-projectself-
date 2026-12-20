@@ -215,40 +215,52 @@ export default function Review({ user, go }: Props) {
   const limit=15
   const {data,error,refresh}=useData<{items:Analysis[];total:number}>(
     '/analyses?status=completed&limit='+limit+(all?'':'&review=true')+'&page='+page+'&q='+encodeURIComponent(query))
-  if (user.role !== 'inspector') return <p role="alert">Inspector access required.</p>
+  if (user.role !== 'inspector') return <p role="alert" className="error">Inspector access required.</p>
   return <section className="rv">
     <div className="rv-spread">
-      <div><h1>Review queue</h1><p className="muted">Your inspections and assigned cases</p></div>
-      <button className="btn" onClick={refresh}>Refresh</button>
+      <div>
+        <div className="rv-label">Inspector queue</div>
+        <h1>Needs review{data && !all ? ` (${data.total})` : ''}</h1>
+        <p className="muted">Assigned inspections and unresolved evidence awaiting your decision.</p>
+      </div>
+      <button type="button" className="btn" onClick={refresh}>Refresh</button>
     </div>
     <div className="card rv-flat">
       <div className="rv-pad rv-spread">
         <input className="rv-grow" value={query} type="search" placeholder="Search product or ID" aria-label="Search review queue"
           onChange={e=>{setQuery(e.target.value); setPage(1)}}/>
         <div className="rv-tabs" role="group" aria-label="Queue filter">
-          <button aria-pressed={!all} onClick={()=>{setAll(false);setPage(1)}}>Needs review</button>
-          <button aria-pressed={all} onClick={()=>{setAll(true);setPage(1)}}>All</button>
+          <button type="button" aria-pressed={!all} onClick={()=>{setAll(false);setPage(1)}}>Needs review</button>
+          <button type="button" aria-pressed={all} onClick={()=>{setAll(true);setPage(1)}}>All completed</button>
         </div>
       </div>
       {error && <p role="alert" className="rv-pad error">{error}</p>}
-      {!data && !error && <p className="rv-pad" role="status">Loading inspections…</p>}
+      {!data && !error && <p className="rv-pad muted" role="status">Loading inspections…</p>}
       {data && <>
         <div className="rv-list">
-          {!data.items.length && <div className="rv-line"><CheckCheck size={18}/>No matching inspections.</div>}
-          {data.items.map(a=><div className="rv-spread" key={a.id}>
-            <div className="rv-grow">
-              <h3>{a.name}</h3><p className="rv-meta">{a.id} · {formatDate(a.updated_at)}</p>
-              <p className="rv-meta">{a.owner_id===user.id?'Your inspection':'Assigned to you'} · {a.outcome}</p>
+          {!data.items.length && <div className="rv-line rv-pad"><CheckCheck size={18}/>{all ? 'No completed inspections match your search.' : 'Queue is clear — no inspections need review right now.'}</div>}
+          {data.items.map(a=>{
+            const state = a.outcome === 'Pass' ? 'pass' : a.outcome === 'Fail' ? 'fail' : a.outcome === 'Warning' ? 'warning' : 'unverified'
+            const OutcomeIcon = a.outcome === 'Pass' ? CircleCheck : a.outcome === 'Fail' ? CircleX : Flag
+            return <div className="rv-queue-item" key={a.id}>
+              <div>
+                <h3>{a.name || 'Untitled package'}</h3>
+                <div className="rv-queue-meta">
+                  <span className="rv-meta">{a.id} · {formatDate(a.updated_at)}</span>
+                  <span className="rv-meta">{a.owner_id===user.id?'Your inspection':'Assigned to you'}</span>
+                  <span className="rv-tag" data-state={state}><OutcomeIcon size={13}/>{a.outcome === 'Pass' ? 'Passed' : a.outcome === 'Fail' ? 'Failed' : a.outcome === 'Warning' ? 'Needs review' : 'Unverified'}</span>
+                  {a.needs_review && a.outcome !== 'Warning' && <span className="rv-tag" data-state="warning"><Flag size={13}/>Needs review</span>}
+                </div>
+              </div>
+              <button type="button" className="btn small" onClick={()=>go('analysis',a.id)}>Open report <ArrowRight size={15}/></button>
             </div>
-            {a.needs_review && <span className="rv-tag" data-state="warning"><Flag size={14}/>Needs review</span>}
-            <button className="rv-link" onClick={()=>go('analysis',a.id)}>Open report<ArrowRight size={15}/></button>
-          </div>)}
+          })}
         </div>
         <div className="rv-pad rv-separate rv-spread">
           <span className="rv-meta" role="status">{data.total} inspections · Page {page}</span>
           <div className="rv-line">
-            <button aria-label="Previous cases" className="icon-btn" disabled={page===1} onClick={()=>setPage(page-1)}><ChevronLeft size={17}/></button>
-            <button aria-label="Next cases" className="icon-btn" disabled={page*limit>=data.total} onClick={()=>setPage(page+1)}><ChevronRight size={17}/></button>
+            <button type="button" aria-label="Previous cases" className="icon-btn" disabled={page===1} onClick={()=>setPage(page-1)}><ChevronLeft size={17}/></button>
+            <button type="button" aria-label="Next cases" className="icon-btn" disabled={page*limit>=data.total} onClick={()=>setPage(page+1)}><ChevronRight size={17}/></button>
           </div>
         </div>
       </>}

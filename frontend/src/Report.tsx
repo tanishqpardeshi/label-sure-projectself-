@@ -1,9 +1,9 @@
 import {IndiaReport} from './India'
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CircleHelp, CircleX,
-  Download, FileJson, Flag, Focus, ImageOff, Info, Minus, Plus, RotateCcw, Scale, ScanLine,
-  ShieldAlert, Soup, TriangleAlert
+  AlertCircle, ArrowLeft, ArrowRight, BookOpen, Calendar, ChevronDown, CircleCheck,
+  CircleHelp, CircleX, Download, FileJson, Flag, Focus, ImageOff, IndianRupee, Info,
+  Minus, Package, Plus, RotateCcw, Scale, ScanLine, ShieldAlert, Soup, TriangleAlert
 } from 'lucide-react'
 import { DISCLAIMER, DEMO, type Analysis, type User, type go, type Field, type Region } from './api'
 import { ReviewPanel } from './Review'
@@ -33,20 +33,276 @@ export type Snapshot = {
 }
 type Props = { user: User; analysis: Analysis; go: typeof go; refresh: () => void }
 type Show = (region: Region) => void
+
 const outcomeIcons = { Pass: CircleCheck, Fail: CircleX, Warning: TriangleAlert, Unverified: CircleHelp }
+const outcomeLabels: Record<string, string> = {
+  Pass: 'Passed', Fail: 'Failed', Warning: 'Needs review', Unverified: 'Unverified',
+  'No applicable checks': 'Unverified'
+}
 const results: Result[] = ['Pass', 'Fail', 'Warning', 'Unverified']
 const imagePath = (id: string) => '/api/images/' + encodeURIComponent(id)
 const stamp = (value: string) => new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 const confidence = (value: number | null) => value == null ? 'Unavailable' : String(value)
-const fieldValue = (f: Field) => f.unit === 'INR' ? '₹' + f.value : [f.value, f.unit].filter(Boolean).join(' ') || 'Unreadable'
+const fieldValue = (f: Field) => f.unit === 'INR' ? '₹' + f.value : [f.value, f.unit].filter(Boolean).join(' ') || 'Could not be read'
 const codeRegion = (c: Code, i: number): Region => ({
   id: 'code-' + i, image_id: c.image_id, box: c.box!, text: c.code, confidence: null
 })
+
 export function Outcome({ value, large = false }: { value: string; large?: boolean }) {
   const Icon = outcomeIcons[value as Result] ?? Info
-  return <span className={large ? 'rv-tag rv-outcome' : 'rv-tag'} data-state={value.toLowerCase()}>
-    <Icon size={large ? 19 : 14} />{value}
+  const state = value === 'No applicable checks' ? 'unverified' : value.toLowerCase()
+  return <span className={large ? 'rv-tag rv-outcome' : 'rv-tag'} data-state={state}>
+    <Icon size={large ? 16 : 14} />{outcomeLabels[value] ?? value}
   </span>
+}
+
+function actionSummary(report: Snapshot, needsReviewFlag: boolean): string {
+  const reviewCount = report.counts.Warning + report.counts.Unverified
+  if (report.counts.Fail > 0 && reviewCount > 0) {
+    return `${report.counts.Fail} ${report.counts.Fail === 1 ? 'check' : 'checks'} failed · ${reviewCount} need review`
+  }
+  if (report.counts.Fail > 0) {
+    return `${report.counts.Fail} ${report.counts.Fail === 1 ? 'check' : 'checks'} failed — review evidence`
+  }
+  if (reviewCount > 0) {
+    return `${reviewCount} ${reviewCount === 1 ? 'check needs' : 'checks need'} review`
+  }
+  if (needsReviewFlag) return '1 item flagged for review'
+  if (report.counts.Pass > 0) return `All ${report.counts.Pass} demo checks passed`
+  return 'No applicable checks for this context'
+}
+
+/** Real clipped image crop preview computed from normalized region.box [x,y,w,h]. */
+function EvidenceCrop({ region, panelName, onClick }: { region: Region; panelName: string; onClick: () => void }) {
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+
+  const [bx, by, bw, bh] = region.box
+  const padX = Math.max(0.04, bw * 0.14)
+  const padY = Math.max(0.04, bh * 0.32)
+  const vx = Math.max(0, bx - padX)
+  const vy = Math.max(0, by - padY)
+  const vw = Math.min(1 - vx, bw + padX * 2)
+  const vh = Math.min(1 - vy, bh + padY * 2)
+
+  // Aspect ratio of the cropped region inside a fixed 16:9 crop frame
+  const cropW = nat ? vw * nat.w : vw
+  const cropH = nat ? vh * nat.h : vh
+  const boxScaleX = 100 / Math.max(0.05, vw)
+  const boxScaleY = 100 / Math.max(0.05, vh)
+  const ringLeft = ((bx - vx) / Math.max(0.05, vw)) * 100
+  const ringTop = ((by - vy) / Math.max(0.05, vh)) * 100
+  const ringW = (bw / Math.max(0.05, vw)) * 100
+  const ringH = (bh / Math.max(0.05, vh)) * 100
+
+  // Fit crop cleanly inside 16:9 window
+  const frameRatio = 16 / 9
+  const regionRatio = Math.max(0.25, cropW / Math.max(1, cropH))
+  const isWider = regionRatio >= frameRatio
+  const imgWidthPct = isWider ? boxScaleX : boxScaleX * (regionRatio / frameRatio)
+  const imgHeightPct = isWider ? boxScaleY * (frameRatio / regionRatio) : boxScaleY
+  const offsetX = isWider ? 0 : (100 - (100 * regionRatio) / frameRatio) / 2
+  const offsetY = isWider ? (100 - (100 * frameRatio) / regionRatio) / 2 : 0
+
+  return <button type="button" className="rv-crop" onClick={onClick} aria-label={`Inspect evidence crop on ${panelName}: ${region.text}`}>
+    <div className="rv-crop-window">
+      <img
+        src={imagePath(region.image_id)}
+        alt={`Crop of "${region.text}"`}
+        onLoad={e => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        onError={() => setFailed(true)}
+        style={{
+          width: `${imgWidthPct}%`,
+          height: `${imgHeightPct}%`,
+          left: `${offsetX - vx * imgWidthPct}%`,
+          top: `${offsetY - vy * imgHeightPct}%`,
+        }}
+      />
+      <span
+        className="rv-crop-box-ring"
+        style={{
+          left: `${offsetX + ringLeft * (isWider ? 1 : regionRatio / frameRatio)}%`,
+          top: `${offsetY + ringTop * (isWider ? frameRatio / regionRatio : 1)}%`,
+          width: `${ringW * (isWider ? 1 : regionRatio / frameRatio)}%`,
+          height: `${ringH * (isWider ? frameRatio / regionRatio : 1)}%`,
+        }}
+      />
+    </div>
+    <span className="rv-crop-cap"><span>{panelName} crop</span><span>Zoom ↗</span></span>
+  </button>
+}
+
+type FindingItem = {
+  id: string
+  title: string
+  outcome: Result
+  value: string
+  message: string
+  region?: Region
+  panelName?: string
+}
+
+function buildGroupedFindings(report: Snapshot): Array<{
+  key: string
+  title: string
+  Icon: typeof Package
+  items: FindingItem[]
+}> {
+  const panelById = new Map(report.images.map(i => [i.id, i.panel]))
+  const regionById = new Map(report.regions.map(r => [r.id, r]))
+  const fieldsByKey = new Map<string, Field[]>()
+  for (const f of report.fields) fieldsByKey.set(f.key, [...(fieldsByKey.get(f.key) ?? []), f])
+  const checkById = new Map(report.checks.map(c => [c.id, c]))
+
+  function regionFor(ids: string[]): { region?: Region; panelName?: string } {
+    for (const id of ids) {
+      const r = regionById.get(id)
+      if (r) return { region: r, panelName: panelById.get(r.image_id) ?? 'Panel' }
+    }
+    return {}
+  }
+
+  function fieldFinding(key: string, label: string, missingMsg: string): FindingItem {
+    const list = fieldsByKey.get(key) ?? []
+    if (!list.length) {
+      return { id: 'f-' + key, title: label, outcome: 'Unverified', value: missingMsg, message: 'Retake a closer photo of this declaration in even light.' }
+    }
+    const primary = list[0]
+    const ev = regionFor(primary.region_ids)
+    const hasConflict = list.length > 1 || list.some(f => !!f.issue)
+    return {
+      id: 'f-' + key,
+      title: label,
+      outcome: hasConflict ? 'Warning' : 'Unverified',
+      value: list.length > 1 ? `${list.length} readings found` : fieldValue(primary),
+      message: primary.issue || (list.length > 1 ? 'Multiple values were detected across panels. Verify the correct one.' : `Read from label (${primary.source === 'reviewer' ? 'reviewer correction' : 'OCR'}).`),
+      ...ev
+    }
+  }
+
+  function checkFinding(check: Check, fallbackLabel: string): FindingItem {
+    const firstInput = check.inputs[0]
+    const ev = regionFor(check.region_ids.length ? check.region_ids : firstInput?.region_ids ?? [])
+    const value = check.outcome === 'Unverified' && !check.inputs.length
+      ? `${fallbackLabel} could not be read`
+      : check.inputs.length
+        ? check.inputs.map(fieldValue).join(' · ')
+        : check.outcome === 'Pass' ? 'Verified in demo check' : 'Needs closer photo'
+    return {
+      id: 'c-' + check.id,
+      title: check.title,
+      outcome: check.outcome,
+      value,
+      message: check.reason,
+      ...ev
+    }
+  }
+
+  // Group 1: Product details
+  const productItems: FindingItem[] = []
+  const productKeys: Array<[string, string, string]> = [
+    ['product_name', 'Product name', 'Product name could not be read'],
+    ['manufacturer', 'Manufacturer / packer', 'Manufacturer could not be read'],
+    ['batch', 'Batch or lot', 'Batch number could not be read'],
+    ['fssai', 'FSSAI licence', 'Licence number could not be read'],
+    ['ingredients', 'Ingredients', 'Ingredients list could not be read'],
+    ['consumer_contact', 'Consumer contact', 'Contact details could not be read'],
+  ]
+  for (const [key, label, missingMsg] of productKeys) {
+    if (fieldsByKey.has(key) || key === 'product_name' || key === 'manufacturer') {
+      productItems.push(fieldFinding(key, label, missingMsg))
+    }
+  }
+
+  // Group 2: Price & quantity
+  const priceQtyItems: FindingItem[] = []
+  const qtyCheck = checkById.get('DEMO-QTY')
+  priceQtyItems.push(qtyCheck ? checkFinding(qtyCheck, 'Net quantity') : fieldFinding('net_quantity', 'Net quantity', 'Net quantity could not be read'))
+  const mrpCheck = checkById.get('DEMO-MRP')
+  priceQtyItems.push(mrpCheck ? checkFinding(mrpCheck, 'MRP') : fieldFinding('mrp', 'MRP', 'MRP could not be read'))
+  if (fieldsByKey.has('unit_price')) {
+    priceQtyItems.push(fieldFinding('unit_price', 'Unit sale price', 'Unit price could not be read'))
+  }
+
+  // Group 3: Dates
+  const dateItems: FindingItem[] = []
+  const dateCheck = checkById.get('DEMO-DATE')
+  if (dateCheck) {
+    dateItems.push(checkFinding(dateCheck, 'Dates'))
+  }
+  const dateKeys: Array<[string, string, string]> = [
+    ['manufacture_date', 'Manufacture date', 'Manufacture date could not be read'],
+    ['packing_date', 'Packing date', 'Packing date could not be read'],
+    ['best_before', 'Best before', 'Best before date could not be read'],
+    ['use_by', 'Use by', 'Use by date could not be read'],
+    ['import_date', 'Import date', 'Import date could not be read'],
+  ]
+  let anyDateField = false
+  for (const [key, label, missingMsg] of dateKeys) {
+    if (fieldsByKey.has(key)) {
+      anyDateField = true
+      dateItems.push(fieldFinding(key, label, missingMsg))
+    }
+  }
+  if (!dateCheck && !anyDateField) {
+    dateItems.push(fieldFinding('manufacture_date', 'Dates', 'Dates could not be read'))
+  }
+
+  return [
+    { key: 'product', title: 'Product details', Icon: Package, items: productItems },
+    { key: 'price', title: 'Price & quantity', Icon: IndianRupee, items: priceQtyItems },
+    { key: 'dates', title: 'Dates', Icon: Calendar, items: dateItems },
+  ]
+}
+
+function GroupedFindings({ report, editable, show }: { report: Snapshot; editable: boolean; show: Show }) {
+  const groups = buildGroupedFindings(report)
+  return <section aria-label="Grouped findings" className="rv-groups">
+    {groups.map(({ key, title, Icon, items }) => {
+      const attentionCount = items.filter(i => i.outcome === 'Fail' || i.outcome === 'Warning').length
+      const unverifiedCount = items.filter(i => i.outcome === 'Unverified').length
+      return <article className="card rv-group-card" key={key}>
+        <div className="rv-group-head">
+          <h2 className="rv-group-title"><Icon size={18}/>{title}</h2>
+          <span className="rv-meta">
+            {attentionCount > 0
+              ? `${attentionCount} need attention`
+              : unverifiedCount === items.length
+                ? 'Unverified readings'
+                : `${items.length} items`}
+          </span>
+        </div>
+        <div>
+          {items.map(item => <div className={`rv-finding${item.region ? '' : ' no-crop'}`} key={item.id}>
+            <div className="rv-finding-main">
+              <div className="rv-finding-top">
+                <strong>{item.title}</strong>
+                <Outcome value={item.outcome}/>
+              </div>
+              <div className="rv-finding-value">{item.value}</div>
+              <p className="rv-finding-msg">{item.message}</p>
+              <div className="rv-finding-actions">
+                {item.region && <button type="button" className="rv-link" onClick={() => show(item.region!)}>
+                  <Focus size={15}/> View evidence
+                </button>}
+                {editable && (item.outcome === 'Unverified' || item.outcome === 'Fail' || item.outcome === 'Warning') && (
+                  <a className="rv-link" href={`#new/${encodeURIComponent(report.id)}`}>
+                    <RotateCcw size={14}/> Retake photo
+                  </a>
+                )}
+              </div>
+            </div>
+            {item.region && <EvidenceCrop
+              region={item.region}
+              panelName={item.panelName || 'Panel'}
+              onClick={() => show(item.region!)}
+            />}
+          </div>)}
+        </div>
+      </article>
+    })}
+  </section>
 }
 
 function Viewer({ report, selected, panel, setPanel, inspect }: {
@@ -74,7 +330,7 @@ function Viewer({ report, selected, panel, setPanel, inspect }: {
   }, [selected, loaded, zoom])
 
   if (!image) return <div className="card rv-line"><ImageOff size={18} />No evidence panel is available.</div>
-  return <section className="card rv-flat rv-viewer rv-lift" aria-label="Photo evidence">
+  return <section className="card rv-flat rv-viewer rv-lift" aria-label="Full photo evidence viewer">
     <div className="rv-toolbar">
       <select className="rv-fit" aria-label="Evidence panel" value={panel} onChange={e => setPanel(e.target.value)}>
         {report.images.map((img, i) => <option value={img.id} key={img.id}>{i+1} · {img.panel}</option>)}
@@ -111,7 +367,7 @@ function Viewer({ report, selected, panel, setPanel, inspect }: {
           <div className="rv-quote"><strong>{selected.text}</strong></div>
           {fields.length > 0 && <p>{fields.map(f => f.label + ' · ' + fieldValue(f)).join(' / ')}</p>}
           <p>Region confidence · {confidence(selected.confidence)}</p>
-        </> : regions.length ? 'Select an outline to inspect the reading and linked fields.' : 'No text regions were detected on this panel.'}
+        </> : regions.length ? 'Select an outlined box to inspect the reading and linked fields.' : 'No text regions were detected on this panel.'}
       </div>
     </div>
   </section>
@@ -122,7 +378,7 @@ function Evidence({ ids, report, show }: { ids: string[]; report: Snapshot; show
   if (!links.length) return <span className="rv-meta rv-line"><ImageOff size={14}/>No linked region</span>
   return <div className="rv-line">{links.map((r, i) =>
     <button key={r.id} className="rv-link" onClick={() => show(r)}>
-      <Focus size={16}/>Show evidence · {report.images.find(img => img.id === r.image_id)?.panel}
+      <Focus size={16}/>View evidence · {report.images.find(img => img.id === r.image_id)?.panel}
       {links.length > 1 ? ' ' + (i+1) : ''}
     </button>)}</div>
 }
@@ -145,10 +401,10 @@ function Candidate({ field, report, show }: { field: Field; report: Snapshot; sh
 
 function Checks({ report, show }: { report: Snapshot; show: Show }) {
   const [filter, setFilter] = useState(false)
-  const visible = report.checks.filter(c => !filter || c.outcome === 'Unverified')
+  const visible = report.checks.filter(c => !filter || c.outcome === 'Unverified' || c.outcome === 'Warning')
   return <div className="rv-ladder">
     <div className="rv-spread">
-      <h2>Checkpoints</h2>
+      <h2>All checkpoints</h2>
       <div className="rv-tabs" role="group" aria-label="Filter checkpoints">
         <button aria-pressed={!filter} onClick={() => setFilter(false)}>All</button>
         <button aria-pressed={filter} onClick={() => setFilter(true)}>Needs review</button>
@@ -171,7 +427,7 @@ function Checks({ report, show }: { report: Snapshot; show: Show }) {
           <dl className="rv-dl">
             <dt>Applicability</dt><dd>{c.applicability}</dd>
             <dt>Condition</dt><dd>{c.condition}</dd>
-            <dt>Confidence</dt><dd>{confidence(c.confidence)} · minimum {c.threshold ?? report.pack.rules.find(r=>r.id===c.id)?.threshold ?? report.pack.threshold}</dd>
+            <dt>Confidence</dt><dd>{confidence(c.confidence)} · min {c.threshold ?? report.pack.rules.find(r=>r.id===c.id)?.threshold ?? report.pack.threshold}</dd>
             <dt>Source</dt><dd>{c.source} · {c.clause}</dd>
           </dl>
         </div>
@@ -202,7 +458,7 @@ function Fields({ report, show, selected }: { report: Snapshot; show: Show; sele
             <span className="rv-grow">{fields[0].label}
               <small>{fields.length > 1 ? fields.length + ' candidates' : fieldValue(fields[0])}</small>
             </span>
-            {(fields.length > 1 || fields.some(f=>f.issue)) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Check</span>}
+            {(fields.length > 1 || fields.some(f=>f.issue)) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Needs review</span>}
             <ChevronDown/>
           </summary>
           <div className="rv-ladder">
@@ -211,7 +467,7 @@ function Fields({ report, show, selected }: { report: Snapshot; show: Show; sele
         </details>
       })}
     </div>
-    <p className="rv-meta">Only selected declarations are screened. Other readings, including ingredient and licence text, are evidence only. Licence validity has not been checked.</p>
+    <p className="rv-meta">Only selected declarations are screened. Other readings are evidence only. Licence validity has not been checked.</p>
     {report.regions.length > 0 && <details className="card">
       <summary>All recognised lines ({report.regions.length})</summary>
       <div className="rv-ladder">{report.regions.map(r=><div key={r.id}>
@@ -236,7 +492,7 @@ function Codes({ report, show }: { report: Snapshot; show: Show }) {
         <dt>Source</dt><dd>{c.source || 'No match'}</dd>
         {c.retrieved_at && <><dt>Retrieved</dt><dd>{c.retrieved_at}</dd></>}
       </dl>
-      {c.box && <button className="rv-link" onClick={() => show(codeRegion(c,i))}><Focus size={16}/>Show evidence</button>}
+      {c.box && <button className="rv-link" onClick={() => show(codeRegion(c,i))}><Focus size={16}/>View evidence</button>}
     </article>)}
   </div>
 }
@@ -259,70 +515,20 @@ function Exports({ id }: { id: string }) {
       anchor.click()
       window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000)
     } catch {
-      setError('Could not download ' + format.toUpperCase() + '. Check your connection and retry. Your saved report is unchanged.')
+      setError('Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
     } finally {
       setBusy('')
     }
   }
   return <div className="rv-actions">
-    <button className="btn primary" disabled={!!busy} onClick={() => download('pdf')}><Download size={17}/>{busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>
-    <button className="btn" disabled={!!busy} onClick={() => download('json')}><FileJson size={17}/>{busy === 'json' ? 'Preparing…' : 'JSON'}</button>
+    <button className="btn primary" disabled={!!busy} onClick={() => download('pdf')}>
+      <Download size={17}/>{busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
+    </button>
+    <button className="btn" disabled={!!busy} onClick={() => download('json')}>
+      <FileJson size={17}/>{busy === 'json' ? 'Preparing…' : 'JSON'}
+    </button>
     {error && <span className="error" role="alert">{error}</span>}
   </div>
-}
-
-function Summary({ report, analysis, go }: { report: Snapshot; analysis: Analysis; go: Props["go"] }) {
-  const c = report.context
-  const rev = report.revision
-  const children: {id:string; name:string}[] = analysis.children || []
-  return <section aria-label="Screening result" className="card rv-ladder">
-    <div className="rv-spread">
-      <div className="rv-line">
-        <Outcome value={report.outcome} large/>
-        {(report.needs_review || analysis.needs_review) && <span className="rv-tag" data-state="warning"><Flag size={14}/>Needs review</span>}
-      </div>
-      <div className="rv-counts">
-        {results.map(name => <span key={name}><b>{report.counts[name]}</b><Outcome value={name}/></span>)}
-      </div>
-    </div>
-    <div className="rv-spread">
-      <p><strong>Coverage</strong> · {report.coverage.checked} checked · {report.coverage.unresolved} unresolved · {report.exclusions.length} excluded</p>
-      <p className="rv-meta">Flagged checkpoints · {report.severity_counts.blocking} blocking · {report.severity_counts.advisory} advisory</p>
-    </div>
-    {report.notices.map((notice,i)=><p className="rv-tint rv-line" key={i}><Info size={16}/>{notice}</p>)}
-    <div className="rv-separate rv-spread">
-      <span className="rv-demo rv-line"><ShieldAlert size={15}/>{DEMO}</span>
-      <span className="rv-meta">Rule set v{report.version} · {c.category} · {c.origin} · {stamp(report.completed_at)}</span>
-    </div>
-    <p className="rv-meta">{DISCLAIMER}</p>
-    <details>
-      <summary>Scope and history</summary>
-      <div className="rv-ladder">
-        <dl className="rv-dl">
-          <dt>Analysis ID</dt><dd>{report.id}</dd>
-          <dt>Started</dt><dd>{stamp(report.created_at)}</dd>
-          <dt>Scope</dt><dd>{report.pack.rules.map(r=>r.id).join(' · ')}</dd>
-          <dt>Context supplied</dt><dd>{[c.category,c.origin,c.jurisdiction,c.region,c.date].filter(Boolean).join(' · ')}</dd>
-          <dt>Exception</dt><dd>{c.exception || 'None recorded'}</dd>
-          <dt>OCR engines</dt><dd>{report.engines.join(' · ') || 'Unavailable'}</dd>
-          <dt>Confidence</dt><dd>Minimum {report.pack.threshold} unless overridden per check. OCR confidence measures recognition only.</dd>
-        </dl>
-        {!children.length && !report.parent_id && <p className="rv-meta">No linked analyses.</p>}
-        {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}><ArrowLeft size={15}/>Original report · {report.parent_id}</button>}
-        {children.map(child => <button key={child.id} className="rv-link" onClick={()=>go('analysis',child.id)}>
-          <ArrowRight size={15}/>Linked analysis · {child.name} · {child.id}
-        </button>)}
-      </div>
-    </details>
-    {rev && <div className="rv-tint">
-      <div className="rv-spread">
-        <strong>Accepted correction · {rev.after.label}</strong>
-        {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}>View original report<ArrowRight size={15}/></button>}
-      </div>
-      <div className="rv-line"><del>{rev.before.map(fieldValue).join(' / ') || 'No reading'}</del><ArrowRight size={14}/><ins>{fieldValue(rev.after)}</ins></div>
-      <p className="rv-meta">{rev.actor} · {rev.reason}</p>
-    </div>}
-  </section>
 }
 
 export default function Report({ analysis, user, go, refresh }: Props) {
@@ -334,36 +540,113 @@ export default function Report({ analysis, user, go, refresh }: Props) {
   const tools = useRef<HTMLDivElement>(null)
   const editable = analysis.kind !== 'complaint' && ['manufacturer','inspector'].includes(user.role)
   const tabs = ['Checks', 'Fields', 'Codes', ...(editable ? ['Review'] : [])]
+  const c = report.context
+  const rev = report.revision
+  const children: {id:string; name:string}[] = analysis.children || []
+  const activeImage = report.images.find(i => i.id === panel) || report.images[0]
+
   function show(r: Region) {
     setSelected(r)
     setPanel(r.image_id)
     const image = viewer.current?.querySelector('.rv-viewer')
-    if (image && (image.getBoundingClientRect().top < 0 || image.getBoundingClientRect().bottom > window.innerHeight)) {
-      image.scrollIntoView({block:'start'})
-    }
+    if (image) image.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   function inspect(r: Region) {
     setSelected(r)
     if (tab !== 'Review') setTab(r.id.startsWith('code-') ? 'Codes' : 'Fields')
     if (window.matchMedia('(min-width:961px)').matches) tools.current?.scrollIntoView({block:'nearest'})
   }
+
   return <div className="rv">
     <div className="rv-spread">
       <button className="rv-link" onClick={()=>go(analysis.kind === 'complaint' ? 'complaints' : 'home')}>
-        <ArrowLeft size={16}/>{analysis.kind === 'complaint' ? 'Complaints' : 'Workspace'}
+        <ArrowLeft size={16}/>{analysis.kind === 'complaint' ? 'Scan & complaints' : 'Workspace'}
       </button>
-      {editable && <button className="rv-link" onClick={()=>go('new',report.id)}><RotateCcw size={15}/>Linked rescan</button>}
+      {editable && <button className="rv-link" onClick={()=>go('new',report.id)}><RotateCcw size={15}/>Retake / rescan</button>}
     </div>
-    <div className="rv-spread">
-      <div><div className="rv-label">Screening report · {report.id}</div><h1>{report.name || 'Untitled analysis'}</h1></div>
-      <Exports id={report.id}/>
-    </div>
-    <Summary report={report} analysis={analysis} go={go}/>
-    <IndiaReport report={report} show={id=>{const r=report.regions.find(x=>x.id===id);if(r)show(r)}}/>
+
+    {/* Package photo header + actionable summary + prominent PDF download */}
+    <section className="card rv-hero-card" aria-label="Scan summary">
+      <div className="rv-hero-media">
+        {activeImage ? <button type="button" className="rv-hero-photo" onClick={() => viewer.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} aria-label="Jump to full photo viewer">
+          <img src={imagePath(activeImage.id)} alt={`${activeImage.panel} panel of ${report.name || 'package'}`} />
+        </button> : <div className="rv-hero-photo"><ImageOff size={24} className="muted"/></div>}
+        {report.images.length > 1 && <div className="rv-filmstrip">
+          {report.images.map(img => <button key={img.id} type="button" aria-pressed={panel === img.id} onClick={() => setPanel(img.id)}>
+            <img src={imagePath(img.id)} alt="" />{img.panel}
+          </button>)}
+        </div>}
+      </div>
+
+      <div className="rv-hero-body">
+        <div className="rv-spread">
+          <div>
+            <div className="rv-label">Screening report · {report.id}</div>
+            <h1 className="rv-hero-headline">{report.name || 'Untitled package'}</h1>
+          </div>
+          <div className="rv-line">
+            <Outcome value={report.outcome} large/>
+            {(report.needs_review || analysis.needs_review) && report.outcome !== 'Warning' && (
+              <span className="rv-tag" data-state="warning"><Flag size={14}/>Needs review</span>
+            )}
+          </div>
+        </div>
+
+        <p className="rv-hero-summary-line">{actionSummary(report, !!(report.needs_review || analysis.needs_review))}</p>
+
+        <div className="rv-counts">
+          {results.map(name => <span key={name}><b>{report.counts[name]}</b><Outcome value={name}/></span>)}
+        </div>
+
+        <Exports id={report.id}/>
+
+        {report.notices.map((notice,i)=><p className="rv-tint rv-line" key={i}><Info size={16}/>{notice}</p>)}
+
+        <div className="rv-separate rv-spread">
+          <span className="rv-demo rv-line"><ShieldAlert size={15}/>{DEMO}</span>
+          <span className="rv-meta">Rule set v{report.version} · {c.category} · {c.origin} · {stamp(report.completed_at)}</span>
+        </div>
+        <p className="rv-meta">{DISCLAIMER}</p>
+
+        <details>
+          <summary>Scope and history</summary>
+          <div className="rv-ladder">
+            <dl className="rv-dl">
+              <dt>Analysis ID</dt><dd>{report.id}</dd>
+              <dt>Started</dt><dd>{stamp(report.created_at)}</dd>
+              <dt>Coverage</dt><dd>{report.coverage.checked} checked · {report.coverage.unresolved} unresolved · {report.exclusions.length} excluded</dd>
+              <dt>Context</dt><dd>{[c.category,c.origin,c.jurisdiction,c.region,c.date].filter(Boolean).join(' · ')}</dd>
+              <dt>Exception</dt><dd>{c.exception || 'None recorded'}</dd>
+              <dt>OCR engines</dt><dd>{report.engines.join(' · ') || 'Unavailable'}</dd>
+              <dt>Confidence</dt><dd>Minimum {report.pack.threshold} unless overridden per check.</dd>
+            </dl>
+            {!children.length && !report.parent_id && <p className="rv-meta">No linked analyses.</p>}
+            {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}><ArrowLeft size={15}/>Original report · {report.parent_id}</button>}
+            {children.map(child => <button key={child.id} className="rv-link" onClick={()=>go('analysis',child.id)}>
+              <ArrowRight size={15}/>Linked analysis · {child.name} · {child.id}
+            </button>)}
+          </div>
+        </details>
+
+        {rev && <div className="rv-tint">
+          <div className="rv-spread">
+            <strong>Accepted correction · {rev.after.label}</strong>
+            {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}>View original report<ArrowRight size={15}/></button>}
+          </div>
+          <div className="rv-line"><del>{rev.before.map(fieldValue).join(' / ') || 'No reading'}</del><ArrowRight size={14}/><ins>{fieldValue(rev.after)}</ins></div>
+          <p className="rv-meta">{rev.actor} · {rev.reason}</p>
+        </div>}
+      </div>
+    </section>
+
+    {/* Grouped findings with image crop previews beside (desktop) / below (mobile) */}
+    <GroupedFindings report={report} editable={editable} show={show}/>
+
+    {/* Full interactive panel viewer & detailed inspection tabs */}
     <div className="rv-layout" ref={viewer}>
       <Viewer key={panel} report={report} panel={panel} selected={selected}
         setPanel={id => { setPanel(id); setSelected(null) }} inspect={inspect}/>
-      <section aria-label="Inspection details" className="rv-ladder">
+      <section aria-label="Detailed inspection" className="rv-ladder">
         <div ref={tools} className="rv-tabs rv-lift" role="group" aria-label="Inspection views">
           {tabs.map(t=><button key={t} aria-pressed={tab === t} onClick={()=>setTab(t)}>{t}</button>)}
         </div>
@@ -375,6 +658,16 @@ export default function Report({ analysis, user, go, refresh }: Props) {
         </div>}
       </section>
     </div>
+
+    {/* Visually separate draft regulatory guidance */}
+    {(report as any).india && <aside className="rv-draft-guidance" aria-label="Draft regulatory guidance">
+      <div className="rv-draft-guidance-head">
+        <span className="rv-line"><strong><BookOpen size={16} style={{verticalAlign:'-3px',marginRight:6}}/>Draft regulatory guidance</strong></span>
+        <span className="rv-meta">Reference only — separate from screening checks above</span>
+      </div>
+      <IndiaReport report={report} show={id=>{const r=report.regions.find(x=>x.id===id);if(r)show(r)}}/>
+    </aside>}
+
     {editable && <aside className="card rv-spread">
       <div><h2 className="rv-line"><ScanLine size={18}/>Additional tools</h2>
         <p className="rv-meta">Separate from this screening result.</p>

@@ -215,15 +215,34 @@ export default function Rules({user}:{user:User}) {
     catch(e){setIssue((e as Error).message)}
     finally{setBusy(false)}
   }
-  if (user.role!=='maintainer') return <p role="alert">Maintainer access required.</p>
+  const published = data?.find(v=>v.state==='published')
+  if (user.role!=='maintainer') return <p role="alert" className="error">Administrator access required.</p>
   return <div className="rv">
     <div className="rv-spread">
-      <div><h1>Rule library</h1><p className="rv-demo">{DEMO}</p></div>
+      <div>
+        <div className="rv-label">Rule administration</div>
+        <h1>Rule library</h1>
+        <p className="rv-demo">{DEMO}</p>
+      </div>
       {data && !draft && <button className="btn primary" disabled={busy} onClick={create}><Plus size={17}/>New draft</button>}
     </div>
+    {data && <div className="rv-rule-summary-bar">
+      <div className="rv-rule-stat">
+        <span className="rv-meta">Active published version</span>
+        <strong>{published ? `v${published.version}` : 'None'}</strong>
+      </div>
+      <div className="rv-rule-stat">
+        <span className="rv-meta">Pending draft</span>
+        <strong>{draft ? `v${draft.version}` : 'No draft open'}</strong>
+      </div>
+      <div className="rv-rule-stat">
+        <span className="rv-meta">Total versions</span>
+        <strong>{data.length}</strong>
+      </div>
+    </div>}
     <p className="rv-meta">Reviewed screening is disabled. No approved Legal Metrology rule set is installed.</p>
     {(issue||error) && <p className="error" role="alert">{issue||error} <button className="rv-link" onClick={()=>{setIssue('');refresh()}}>Reload</button></p>}
-    {!data&&!error&&<p role="status">Loading rule versions…</p>}
+    {!data&&!error&&<p role="status" className="muted">Loading rule versions…</p>}
     {data&&!data.length&&<p className="card">No versions yet. Create a draft to begin.</p>}
     {data && current && <div className="rv-layout rv-editor">
       <aside className="rv-ladder">

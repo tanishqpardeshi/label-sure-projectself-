@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
-  AlertCircle, ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, Clock,
+  AlertCircle, ArrowLeft, ArrowRight, CalendarClock, Camera, Check, ChevronDown, Clock,
   Files, FileJson, Image, Info, LockKeyhole, MessageSquareText, RefreshCw,
-  Scale, ShieldCheck, Utensils,
+  Scale, ScanLine, ShieldCheck, Trash2, Upload, Utensils,
 } from 'lucide-react'
 import { api, post, DISCLAIMER, DEMO, type go, type Region, type User } from './api'
+import { CameraDialog } from './Intake'
 import './special.css'
 
 type Props = { user: User; go: typeof go; page: string; id?: string }
@@ -61,15 +62,63 @@ function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}
   const [region, setRegion] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [files, setFiles] = useState<Array<{file: File; url: string; panel: string}>>([])
+  const [cameraPanel, setCameraPanel] = useState<string | null>(null)
   const [key] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
+  const slotNames = ['Front', 'Back', 'Side']
+
+  useEffect(() => () => { files.forEach(item => URL.revokeObjectURL(item.url)) }, [files])
+
+  function addPhotos(incoming: File[], preferredPanel?: string) {
+    setError('')
+    const next = [...files]
+    for (let i = 0; i < incoming.length; i++) {
+      const file = incoming[i]
+      if (!['image/png', 'image/jpeg'].includes(file.type)) {
+        setError('Use JPEG or PNG image files.')
+        return
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setError('Each photo must be 10 MiB or smaller.')
+        return
+      }
+      const panel = preferredPanel && i === 0
+        ? preferredPanel
+        : slotNames.find(name => !next.some(item => item.panel === name)) || 'Other'
+      const existingIdx = preferredPanel && i === 0 ? next.findIndex(item => item.panel === preferredPanel) : -1
+      const entry = { file, url: URL.createObjectURL(file), panel }
+      if (existingIdx >= 0) {
+        URL.revokeObjectURL(next[existingIdx].url)
+        next[existingIdx] = entry
+      } else {
+        if (next.length >= 6) {
+          URL.revokeObjectURL(entry.url)
+          setError('Choose up to six photos for one product.')
+          return
+        }
+        next.push(entry)
+      }
+    }
+    setFiles(next)
+  }
+
+  function removePhoto(index: number) {
+    setFiles(old => {
+      const target = old[index]
+      if (target) URL.revokeObjectURL(target.url)
+      return old.filter((_, i) => i !== index)
+    })
+  }
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const body = new FormData(event.currentTarget)
-    const files = body.getAll('images')
-    if (files.length > 6 || files.some(f => !(f instanceof File) || f.size > 10 * 1024 * 1024)) {
-      setError('Choose one to six photos, up to 10 MiB each.')
+    if (!files.length) {
+      setError('Add at least one package photo (Front or Back) before scanning.')
       return
     }
+    const body = new FormData(event.currentTarget)
+    body.delete('images')
+    for (const item of files) body.append('images', item.file)
     body.set('request_id', key)
     setError('')
     setBusy(true)
@@ -80,33 +129,93 @@ function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}
       setBusy(false)
     }
   }
-  return <form className="card stack" onSubmit={send}>
-    <h2 className="row"><LockKeyhole size={19}/>New complaint</h2>
-    {demo ? <div className="notice"><Info size={16}/> Shared demo account. Use sample photos and fictional details only.</div> :
-      <p className="muted">Only your account and the assigned inspector can see the receipt and photos.</p>}
-    <small className="muted">No complaint is forwarded to authorities.</small>
-    <label>Product name<input name="product" required maxLength={100} placeholder="As printed on the pack" /></label>
-    <label>Suspected issue<textarea name="issue" required rows={3} maxLength={1000}
-      placeholder="Describe what you saw and where it appears." /></label>
-    <label>Package photos<input name="images" type="file" required accept="image/png,image/jpeg" multiple /></label>
-    <small className="muted">Add 1–6 JPEG or PNG files, up to 10 MiB and 25 MP each. Choose the front first, then the back and any other panels. Avoid personal information in photos.</small>
-    <div className="sp-options">
-      <label className="sp-check"><input type="checkbox" name="contact_consent" checked={contact}
-        onChange={e => setContact(e.target.checked)}/>Share my contact with the inspector</label>
-      {contact && <label>Email or phone<input name="contact" maxLength={140} required /></label>}
-      <label className="sp-check"><input type="checkbox" name="location_consent" checked={region}
-        onChange={e => setRegion(e.target.checked)}/>Share my state or union territory for routing</label>
-      {region && <>{regions.notice}<label>State or union territory of purchase<select name="region" defaultValue="" required>
-        <option value="" disabled>Select an area</option>
-        {regions.data?.map(name => <option key={name}>{name}</option>)}
-      </select></label></>}
-      <small className="muted">Leave this unchecked to use general review. No GPS coordinates are collected.</small>
-    </div>
-    <label className="sp-check"><input name="demo" type="checkbox" required/>Run a demonstration scan on my photos</label>
-    <small className="muted">{DEMO}. {DISCLAIMER}</small>
-    {error && <div className="error" role="alert">{error}</div>}
-    <button className="btn primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit private complaint'}<ArrowRight size={17}/></button>
-  </form>
+
+  return <>
+    <form className="card stack" onSubmit={send}>
+      <div className="spread">
+        <h2 className="row"><ScanLine size={19}/>Scan a label & file receipt</h2>
+        <small className="muted">{files.length} / 6 photos</small>
+      </div>
+      {demo
+        ? <div className="notice row"><Info size={16}/>Shared demo account. Use sample photos and fictional details only.</div>
+        : <p className="muted">Only your account and the assigned inspector can view the receipt and photos.</p>}
+
+      <div className="capture-actions-bar">
+        <button type="button" className="btn primary" onClick={() => setCameraPanel(slotNames.find(n => !files.some(f => f.panel === n)) || 'Front')}>
+          <Camera size={17}/> Take photo
+        </button>
+        <label className="btn picker">
+          <Upload size={17}/> Upload photos
+          <input type="file" accept="image/png,image/jpeg" multiple aria-label="Upload label photos"
+            onChange={e => { addPhotos(Array.from(e.target.files || [])); e.target.value = '' }}/>
+        </label>
+      </div>
+
+      <div className="slot-grid">
+        {slotNames.map(panel => {
+          const idx = files.findIndex(item => item.panel === panel)
+          const item = idx >= 0 ? files[idx] : undefined
+          return <div key={panel} className={`slot-card${item ? ' filled' : ''}`}>
+            <div className="slot-head">
+              <span className="slot-title">{panel}</span>
+              <span className={item ? 'slot-tag done' : 'slot-tag'}>{item ? 'Added' : panel === 'Side' ? 'Optional' : 'Recommended'}</span>
+            </div>
+            {item ? <>
+              <div className="slot-thumb-box">
+                <img src={item.url} alt={`${panel} panel`} style={{width:'100%',height:'100%',objectFit:'contain'}}/>
+              </div>
+              <span className="slot-meta">{item.file.name}</span>
+              <div className="slot-controls">
+                <label className="btn small picker">Replace
+                  <input type="file" accept="image/png,image/jpeg" onChange={e => { if (e.target.files?.[0]) addPhotos([e.target.files[0]], panel); e.target.value = '' }}/>
+                </label>
+                <button type="button" className="icon-btn" aria-label={`Remove ${panel} photo`} onClick={() => removePhoto(idx)}><Trash2 size={15}/></button>
+              </div>
+            </> : <>
+              <div className="slot-empty">
+                <Image size={22}/>
+                <span>{panel === 'Front' ? 'Name & net qty' : panel === 'Back' ? 'MRP & dates' : 'Barcode / extra'}</span>
+              </div>
+              <div className="slot-btn-row">
+                <button type="button" className="btn" onClick={() => setCameraPanel(panel)}><Camera/> Take</button>
+                <label className="btn picker"><Upload/> Upload
+                  <input type="file" accept="image/png,image/jpeg" onChange={e => { if (e.target.files?.[0]) addPhotos([e.target.files[0]], panel); e.target.value = '' }}/>
+                </label>
+              </div>
+            </>}
+          </div>
+        })}
+      </div>
+
+      <small className="muted">Tip: Keep the label flat in even light to avoid glare. JPEG or PNG · up to 10 MiB and 25 MP each.</small>
+
+      <label>Product name<input name="product" required maxLength={100} placeholder="As printed on the pack" /></label>
+      <label>What looks wrong?<textarea name="issue" required rows={3} maxLength={1000}
+        placeholder="Describe what you saw and where it appears on the pack." /></label>
+      <div className="sp-options">
+        <label className="sp-check"><input type="checkbox" name="contact_consent" checked={contact}
+          onChange={e => setContact(e.target.checked)}/>Share my contact with the inspector</label>
+        {contact && <label>Email or phone<input name="contact" maxLength={140} required /></label>}
+        <label className="sp-check"><input type="checkbox" name="location_consent" checked={region}
+          onChange={e => setRegion(e.target.checked)}/>Share my state or union territory for routing</label>
+        {region && <>{regions.notice}<label>State or union territory of purchase<select name="region" defaultValue="" required>
+          <option value="" disabled>Select an area</option>
+          {regions.data?.map(name => <option key={name}>{name}</option>)}
+        </select></label></>}
+        <small className="muted">No GPS coordinates are collected. No complaint is forwarded to authorities.</small>
+      </div>
+      <label className="sp-check"><input name="demo" type="checkbox" required/>Run a demonstration scan on my photos</label>
+      <small className="muted">{DEMO}. {DISCLAIMER}</small>
+      {error && <div className="error" role="alert">{error}</div>}
+      <button className="btn primary" disabled={busy || !files.length}>{busy ? 'Scanning & saving…' : 'Scan label & submit'}<ArrowRight size={17}/></button>
+    </form>
+    {cameraPanel && <CameraDialog
+      panelLabel={cameraPanel}
+      close={() => setCameraPanel(null)}
+      accept={file => { setCameraPanel(null); addPhotos([file], cameraPanel) }}
+      uploadFallback={incoming => addPhotos(incoming, cameraPanel)}
+    />}
+  </>
 }
 
 function CompareReceipt({id}: {id: string}) {
@@ -191,10 +300,10 @@ function Complaints({user, go}: Props) {
   }
   return <>
     <div className="spread">
-      <div><div className="eyebrow">{officer ? 'Assigned to you' : 'Consumer workspace'}</div>
-        <h1>{officer ? 'Complaint review' : 'My complaints'}</h1></div>
+      <div><div className="eyebrow">{officer ? 'Assigned to you' : 'Consumer scanner'}</div>
+        <h1>{officer ? 'Complaint review' : 'Scan a label'}</h1></div>
       {!officer && !creating && <button className="btn primary" onClick={() => { setCreating(true); setFeedback('') }}>
-        <MessageSquareText size={18}/>New complaint</button>}
+        <MessageSquareText size={18}/>New scan</button>}
     </div>
     <p className="muted">A suspected issue requires human review. A screening result cannot confirm a complaint.</p>
     {!officer && <details className="card">
