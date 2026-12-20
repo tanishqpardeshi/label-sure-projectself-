@@ -1,0 +1,90 @@
+{
+  "cpu": "AMD EPYC 7763 64-Core Processor",
+  "cpu_max": "200000 100000",
+  "engines": [
+    "tesseract 5.5.0 • tessdata_fast 4.1.0 • eng+hin • PSM 6"
+  ],
+  "python": "3.12.14",
+  "cases": 30,
+  "completed": 30,
+  "outcomes": {
+    "Pass": 5,
+    "Fail": 5,
+    "Warning": 5,
+    "Unverified": 15
+  },
+  "upload": {
+    "n": 60,
+    "p95_ms": 95.65,
+    "max_ms": 138.38
+  },
+  "submit_to_worker_completion": {
+    "n": 30,
+    "p95_ms": 1782.69,
+    "max_ms": 1964.32
+  },
+  "saved_detail_including_report": {
+    "n": 30,
+    "p95_ms": 38.21,
+    "max_ms": 62.89
+  },
+  "unique_image_fields": {
+    "batch": {
+      "matches": 3,
+      "total": 3
+    },
+    "manufacture_date": {
+      "matches": 3,
+      "total": 3
+    },
+    "mrp": {
+      "matches": 6,
+      "total": 6
+    },
+    "origin": {
+      "matches": 3,
+      "total": 3
+    },
+    "unit_price": {
+      "matches": 2,
+      "total": 2
+    },
+    "use_by": {
+      "matches": 3,
+      "total": 3
+    },
+    "consumer_contact": {
+      "matches": 1,
+      "total": 1
+    },
+    "fssai": {
+      "matches": 1,
+      "total": 1
+    },
+    "ingredients": {
+      "matches": 1,
+      "total": 1
+    },
+    "manufacturer": {
+      "matches": 1,
+      "total": 1
+    },
+    "manufacturer_address": {
+      "matches": 1,
+      "total": 1
+    },
+    "net_quantity": {
+      "matches": 4,
+      "total": 5
+    },
+    "product_name": {
+      "matches": 3,
+      "total": 3
+    }
+  },
+  "matched": 32,
+  "n": 33,
+  "errors_across_all_runs": {
+    "crackers.jpg net_quantity, observed [['', '']]": 5
+  }
+}

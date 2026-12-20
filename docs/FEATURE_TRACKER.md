@@ -1,0 +1,28 @@
+# Verification index
+
+Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pytest -q tests/test_NAME.py`, substituting the suite name in the table. Verified means passed on local fixtures within the scope indicated. See ../TEST_REPORT.md and KNOWN_ISSUES.md for limits.
+
+| Source | Owner and paths | Suites | Status and evidence |
+|---|---|---|---|
+| MVP-01 FR-001–003 VAL-01–05 ERR-01 AT-01–02 | Intake · Intake.tsx, main.py, vision.py | flow, vision | Verified · valid upload and malformed files |
+| MVP-02 FR-004–005 FR-022 ERR-02–03 AT-03 AT-12 | Worker · worker.py, vision.py, Workspace.tsx | flow, vision_ocr | Verified · Tesseract, blank, outage, retry |
+| MVP-03 FR-006–008 VAL-06–08 ERR-04 | Extraction · vision_fields.py, Report.tsx | vision, vision_ocr | Partial · 32 of 33 synthetic fields, parser errors preserve raw regions and request review |
+| MVP-04 FR-009 BR-01–02 BR-05 VAL-09 ERR-05 | Rules · engine.py, review.py | engine, review, flow | Verified · demo selection and absent pack |
+| MVP-05 FR-010–011 FR-015 BR-03–04 ERR-06 AT-05–06 | Rules · engine.py | engine | Verified · deterministic demo precedence and error handling |
+| MVP-06 FR-012 BR-07 AT-04 AT-07 | Inspection · review.py, Review.tsx | engine, review | Verified · boundary scores, conflicts, correction history |
+| MVP-07 FR-013–014 FR-016 BR-06 BR-09 AT-08 | Report · Report.tsx, views.py | flow, engine, browser.py | Verified · evidence, scope, demo disclaimer |
+| MVP-08 FR-017 ERR-07 AT-09 SEC-10 | Export · pdf.py, main.py | flow, engine | Verified · private downloads and PDF failure |
+| MVP-09 FR-018–019 BR-08 ERR-10 | Persistence · core.py, models.py, worker.py | flow, review | Partial · duplicate submit and reload pass, network partition untested |
+| FR-020–021 SEC-07 AT-10 | Maintainer · Rules.tsx, review.py | review | Verified · permissions, draft fixtures, audit and pinning |
+| AUTH-01–06 SEC-01–03 SEC-05–06 ERR-08 AT-11 | Accounts · account.py, admin.py, Login.tsx | special, engine_admin, flow | Partial · local roles and sessions pass, approval and independent security audit pending |
+| SEC-04 SEC-08–09 ERR-09 | Operations · main.py, admin.py, compose.yaml | engine_admin | Partial · local restore and deletion pass, HTTPS and logging review pending |
+| PERF-01–06 | QA · benchmark.py, worker.py | flow, benchmark.py | Verified · local synthetic sample only, five concurrent submissions |
+| Stage 3.1–3.3 | Field · Intake.tsx, vision*.py, public/ | vision_ocr, browser.py | Partial · fake camera, denied permission, English/Hindi, code mismatch and unknown identity tested. Physical phone and live catalogue pending |
+| Stage 3.4–3.5 | Review · review.py, Review.tsx, Report.tsx | review, engine | Partial · linked corrections and metadata pass. No consented regression corpus |
+| Stage 4.6–4.7 | Partner · operations.py, Operations.tsx | operations | Verified · partial CSV, scoped sandbox, replay and listing comparison |
+| Stage 4.8–4.10 | Operations · operations.py, account.py, Account.tsx | operations, special | Partial · analytics, suppression and dedup pass. Schematic state grid only |
+| Stage 5.11 | Complaints · special.py, Special.tsx | special | Verified · private receipts, isolation and triage |
+| Stage 5.12–5.13 | Specialist · special.py, Special.tsx | special | Verified · nutrition arithmetic and scale simulator only |
+| Stage 6.14 | Deployment · Dockerfile, compose.yaml, admin.py, identity.py | engine_admin, alembic check | Partial · SQLite backup and migrations pass. External deployment unverified |
+| Reviewed rules, live marketplace, identity catalogue, nutrition rubric, calibrated scale | Domain and integration owners | none | Blocked · need reviewed data, authorised credentials or hardware |
+| PostgreSQL, MinIO, PaddleOCR, OIDC, telemetry | Deployment | docs/DEPLOYMENT.md, VISION.md | Partial · configuration or adapters only, live environments unverified |

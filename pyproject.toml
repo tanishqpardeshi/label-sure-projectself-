@@ -1,0 +1,10 @@
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","B","LOG","PLW1508"]
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends","fastapi.File","fastapi.Query","fastapi.Form","fastapi.Header"]

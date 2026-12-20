@@ -1,0 +1,50 @@
+{
+  "front.png": {
+    "product_name": ["Potato Chips", ""],
+    "net_quantity": ["120", "g"]
+  },
+  "back.png": {
+    "mrp": ["40.00", "INR"],
+    "unit_price": ["0.33", "INR/g"],
+    "manufacture_date": ["2025-01-15", ""],
+    "use_by": ["2025-06-15", ""],
+    "batch": ["K432", ""],
+    "origin": ["India", ""]
+  },
+  "zero.png": {
+    "product_name": ["Potato Chips", ""],
+    "net_quantity": ["0", "g"]
+  },
+  "warning.png": {
+    "mrp": ["40.00", "INR"],
+    "unit_price": ["0.33", "INR/g"],
+    "manufacture_date": ["2025-01-15", ""],
+    "use_by": ["2024-06-15", ""],
+    "batch": ["K432", ""],
+    "origin": ["India", ""]
+  },
+  "conflict.png": {"mrp": ["45.00", "INR"]},
+  "mixed.png": {
+    "net_quantity": ["120", "g"],
+    "mrp": ["40.00", "INR"],
+    "origin": ["भारत", ""]
+  },
+  "mixed_line.png": {
+    "net_quantity": ["120", "g"],
+    "mrp": ["40.00", "INR"]
+  },
+  "crackers.jpg": {
+    "product_name": ["Cumin Crackers", ""],
+    "net_quantity": ["250", "g"],
+    "mrp": ["120.50", "INR"],
+    "manufacture_date": ["2026-08-19", ""],
+    "use_by": ["2027-08-19", ""],
+    "batch": ["B812", ""],
+    "manufacturer": ["Demo Foods", ""],
+    "manufacturer_address": ["5 Model Street, Delhi", ""],
+    "consumer_contact": ["care@example.invalid", ""],
+    "ingredients": ["Wheat, cumin", ""],
+    "fssai": ["00000000000000", ""]
+  },
+  "blank.png": {}
+}
