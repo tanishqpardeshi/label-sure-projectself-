@@ -31,3 +31,4 @@ Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pyt
 
 | PostgreSQL storage milestone | core.py, migrations/, tests/smoke.py | Live PostgreSQL 16.2 plus local files | Implemented and verified for sample migration, OCR, saved JSON and PDF |
 | Combined PostgreSQL and MinIO probe | tests/service_profile.py | Static lint and compilation passed | Implemented but not verified end to end. Registry denied the test image |
+| Storage startup | storage.py | test_storage_init | Verified with SDK doubles for same-owner race, missing bucket and access errors. Live MinIO verification blocked by registry access |

@@ -14,6 +14,7 @@ BUCKET = os.getenv("MINIO_BUCKET", "labelsure")
 @lru_cache
 def client():
     from minio import Minio
+    from minio.error import S3Error
 
     c = Minio(
         REMOTE,
@@ -22,7 +23,12 @@ def client():
         secure=os.getenv("MINIO_TLS", "true") == "true",
     )
     if not c.bucket_exists(BUCKET):
-        c.make_bucket(BUCKET)
+        try:
+            c.make_bucket(BUCKET)
+        except S3Error as exc:
+            # Another LabelSure process may have provisioned our bucket first.
+            if exc.code != "BucketAlreadyOwnedByYou" or not c.bucket_exists(BUCKET):
+                raise
     return c
 
 
