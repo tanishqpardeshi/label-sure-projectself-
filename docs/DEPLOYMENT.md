@@ -50,3 +50,11 @@ Both commands preview eligible records. Append `--apply` only after confirming l
 Use fresh private volumes, `LABELSURE_DEMO=0`, `COOKIE_SECURE=true`, an exact HTTPS `APP_ORIGIN`, a controlled TLS gateway with request limits and rate limiting, and an authenticated managed database URL using `sslmode=verify-full`. Use TLS for object storage, a dedicated private bucket, least-privilege credentials, encryption at rest and lifecycle controls. Store secrets with your deployment's secret manager. Prevent the proxy from logging query strings, label data, cookies and tokens. Run migrations as one release step before scaling. Container image security review and integration tests remain necessary.
 
 Probe `/health` for a successful database response and worker status `online`. Configure the service monitor to alert on repeated failures or a missing heartbeat. Compose health checks surface these conditions locally. Track request failures using `X-Trace-Id` and the worker's technical references. An external alert receiver, remote identity provider, public dashboards, live telemetry, reviewed legal pack and live hardware remain unverified or disabled. This prototype provides no certification.
+
+### Profile acceptance check
+
+After starting the isolated services demo, run the following from the project root. It streams the checked-in probe into the web container, which already has the required private environment and dependencies. It creates one synthetic two-panel analysis, waits for the separate worker, checks the PostgreSQL migration revision, compares both MinIO display objects with their authorised downloads, and checks the saved JSON and PDF.
+
+```sh
+docker compose --profile services exec -T web python - < tests/service_profile.py
+```

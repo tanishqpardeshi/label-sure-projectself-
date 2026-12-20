@@ -28,3 +28,6 @@ Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pyt
 | PostgreSQL, MinIO, PaddleOCR, OIDC, telemetry | Deployment | docs/DEPLOYMENT.md, VISION.md | Partial · configuration or adapters only, live environments unverified |
 
 | India rules and complaint phase | Catalogue, India.tsx, india.py and special.py | test_catalog, test_india, test_special | Implemented and verified locally · stakeholder preferences, 45 reference prompts, immutable export, internal escalation. Legal amendment verification partial. Production enforcement blocked pending approved sources |
+
+| PostgreSQL storage milestone | core.py, migrations/, tests/smoke.py | Live PostgreSQL 16.2 plus local files | Implemented and verified for sample migration, OCR, saved JSON and PDF |
+| Combined PostgreSQL and MinIO probe | tests/service_profile.py | Static lint and compilation passed | Implemented but not verified end to end. Registry denied the test image |
