@@ -7,3 +7,5 @@
 5. Verified 143 automated tests, benchmarked 30 local synthetic runs, built and linted the client and inspected the report and exported PDF. Fixed the Playwright camera-denial stub and repeated all browser checks.
 6. Recovered space from this build's unused cache and combined Docker application copies into one layer. Tested a fresh two-container install with Tesseract 5.3. The worker processed a sample and the JSON and three-page PDF agreed. Updated the internal worker health probe to contact the web service directly after an inherited proxy returned 403.
 7. Both Compose services reported healthy after the probe fix. The subsequent parser fallback preserves raw regions with an Unverified outcome. Added parser outage and stale worker lease regression tests. Restarted the cloud app and checked its sample JSON and PDF again.
+
+8. Preserved the stakeholder phase on feature/india-regulatory-guidance after confirming the original master specification matched the upload. Prior integrated pytest run recorded 153 passes. npm run build and npm run lint passed. Captured four walkthrough screens. git ls-remote returned no advertised refs on the supplied repository.

@@ -7,6 +7,7 @@ measurement edits the screening result.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 from contextlib import suppress
@@ -380,6 +381,52 @@ def _complaint_query(user: User):
     raise HTTPException(403, "Consumer or assigned inspector access is required.")
 
 
+def _route(s: Session, region: str, *, escalation: bool = False) -> User | None:
+    """Only the operator can map state names to provisioned internal accounts."""
+    key = "COMPLAINT_ESCALATIONS" if escalation else "COMPLAINT_ROUTES"
+    try:
+        mapping = json.loads(os.getenv(key, "{}"))
+        if not isinstance(mapping, dict) or not all(
+            isinstance(v, str) and v.strip() for v in mapping.values()
+        ):
+            raise ValueError
+    except ValueError as exc:
+        raise HTTPException(
+            503, "Complaint routing is unavailable. Contact the administrator."
+        ) from exc
+    target = mapping.get(region, mapping.get("*"))
+    if mapping and not target:
+        raise HTTPException(503, "No routing desk configured for this jurisdiction.")
+    if escalation and not mapping:
+        return None
+    query = select(User).where(User.role == "inspector", User.active.is_(True))
+    if target:
+        query = query.where(User.email == target.strip().lower())
+    officer = s.scalar(query.order_by(User.email).limit(1))
+    if not officer:
+        raise HTTPException(
+            503, "No active inspector for this desk. Contact the administrator."
+        )
+    return officer
+
+
+def _transitions(data: dict) -> list[str]:
+    state = data["history"][-1]["status"]
+    if state in {"Resolved", "Duplicate", "Closed"}:
+        return []
+    options = ["Investigating", "Escalated"]
+    if state in {"In review", "Received"}:
+        options.insert(0, "In review")
+        if data.get("possible_duplicate"):
+            options.append("Duplicate")
+    if state == "Escalated":
+        options.remove("Escalated")
+    if state in {"Investigating", "Escalated"}:
+        options.append("Resolved")
+    options.append("Closed")
+    return options
+
+
 def _receipt(record: Record, analysis: Analysis, user: User) -> dict:
     data = record.data
     return {
@@ -393,6 +440,11 @@ def _receipt(record: Record, analysis: Analysis, user: User) -> dict:
         "history": data["history"],
         "contact": data["contact"],
         "region": data["region"],
+        "desk": data.get("desk", "General review"),
+        "next_steps": _transitions(data) if user.role == "inspector" else [],
+        "investigation": data.get("investigation", [])
+        if user.role == "inspector"
+        else [],
         # Candidate links for the same consumer only. Officers still need
         # explicit assignment to open either report.
         "possible_duplicate": data["possible_duplicate"]
@@ -466,17 +518,15 @@ def file_complaint(
     existing = s.execute(predicate).first()
     if existing:
         return _receipt(*existing, user)
-    officer = s.scalar(
-        select(User)
-        .where(User.role == "inspector", User.active.is_(True))
-        .order_by(User.email)
-        .limit(1)
-    )
-    if officer is None:
+    from .operations import REGIONS
+
+    region = region.strip()
+    if region and region not in REGIONS:
         raise HTTPException(
-            503,
-            "No inspector is available to handle complaints. Contact the administrator.",
+            422, "Select an Indian state or union territory, or omit the location."
         )
+    officer = _route(s, region)
+    desk = f"{region} review" if region else "General review"
     analysis = new_analysis(
         s,
         user,
@@ -532,7 +582,8 @@ def file_complaint(
             data={
                 "issue": issue.strip(),
                 "contact": contact.strip(),
-                "region": region.strip(),
+                "region": region,
+                "desk": desk,
                 "contact_consent": contact_consent,
                 "location_consent": location_consent,
                 "hashes": hashes,
@@ -574,7 +625,10 @@ def file_complaint(
 
 class Triage(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    status: Literal["In review", "Duplicate", "Closed"]
+    status: Literal[
+        "In review", "Investigating", "Escalated", "Resolved", "Duplicate", "Closed"
+    ]
+    investigation: str = Field(default="", max_length=1000)
     note: str = Field(min_length=1, max_length=500)
     revision: int = Field(ge=1)
 
@@ -597,6 +651,7 @@ def triage(
     history = record.data["history"]
     if len(history) != decision.revision or history[-1]["status"] in {
         "Closed",
+        "Resolved",
         "Duplicate",
     }:
         raise HTTPException(
@@ -606,8 +661,40 @@ def triage(
         raise HTTPException(
             422, "No earlier receipt with matching photos was found for this consumer."
         )
+    if decision.status not in _transitions(record.data):
+        raise HTTPException(
+            422, "Start an investigation or escalate the complaint before resolving it."
+        )
+    if (
+        decision.status in {"Investigating", "Escalated", "Resolved"}
+        and not decision.investigation
+    ):
+        raise HTTPException(
+            422,
+            "Record the evidence, escalation reason or resolution in the investigation notes.",
+        )
     update = {"status": decision.status, "at": now(), "note": decision.note}
-    record.data = {**record.data, "history": [*history, update]}
+    private = list(record.data.get("investigation", []))
+    if decision.investigation:
+        private.append(
+            {
+                "status": decision.status,
+                "at": update["at"],
+                "note": decision.investigation,
+            }
+        )
+    data = {**record.data, "history": [*history, update], "investigation": private}
+    transfer = False
+    if decision.status == "Escalated":
+        supervisor = _route(s, data["region"], escalation=True)
+        if supervisor and supervisor.id != user.id:
+            transfer = True
+            analysis.assigned_id = supervisor.id
+            data["possible_duplicate"] = None
+            data["desk"] = "Internal escalation review"
+        else:
+            data["desk"] = "Escalated · awaiting internal review"
+    record.data = data
     s.add(
         Record(
             id=uid(),
@@ -621,6 +708,16 @@ def triage(
     )
     try:
         audit(s, user.id, "complaint.triage", receipt_id)
+        if transfer:
+            audit(s, user.id, "complaint.reassign", receipt_id)
+            notify(
+                s,
+                analysis.assigned_id,
+                "assignment",
+                "A complaint was escalated for internal review.",
+                f"escalate:{receipt_id}:{decision.revision}",
+                analysis.id,
+            )
         notify(
             s,
             record.owner_id,
@@ -633,4 +730,6 @@ def triage(
     except IntegrityError as exc:
         s.rollback()
         raise HTTPException(409, "Refresh to load the current receipt.") from exc
+    if transfer:
+        return {"id": receipt_id, "transferred": True}
     return _receipt(record, analysis, user)

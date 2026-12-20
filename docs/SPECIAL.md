@@ -6,17 +6,30 @@ The three workflows use the existing Alembic schema, session and private image s
 
 1. Sign in as a consumer. Use **My complaints**, name one product, describe the suspected issue and attach 1–6 photos. Use fictional details and sample images in shared demo accounts. Contact and coarse area are independently opt-in.
 2. Select the demonstration scan and submit. Save the receipt number and open the linked scan to review processing. The consumer can return to the receipt to see the history.
-3. The prototype assigns the first active inspector ordered by email. If none is available it returns HTTP 503. This deterministic demo assignment needs an approved routing policy before operational use.
-4. Sign in as the assigned inspector. Open **Complaints** and expand a receipt. Compare the suspected issue with the photos, add a note for the complainant and choose *In review* or *Closed*. Reusing the same set of photo bytes in a second complaint from the same consumer to the same officer offers *Duplicate*. The officer makes that decision explicitly. Closed and duplicate decisions are final in this prototype. No authority receives a message or enforcement referral.
+3. Opt in to state or union territory routing, or use general review without sharing a location. The assigned inspector sees a private queue. Photos matching an earlier complaint by the same consumer to the same inspector are flagged for comparison. The inspector decides whether the complaint is a duplicate.
+4. Choose *In review* or *Investigating*. Document observations in the internal investigation notes, then add a separate update for the consumer. Use *Escalated* to request internal follow-up. After investigation or escalation, *Resolved* records the resolution and closes the receipt. *Duplicate* and *Closed* also end the workflow. No decision certifies a product, establishes a violation or sends a message to an authority.
+
+### Internal routing
+
+The server reads operator-managed JSON maps of exact Indian state and union territory names to active inspector account emails. An asterisk is the optional general desk. Example configuration for fictional provisioned accounts follows.
+
+```sh
+export COMPLAINT_ROUTES='{"Delhi":"delhi@example.invalid","*":"general@example.invalid"}'
+export COMPLAINT_ESCALATIONS='{"*":"supervisor@example.invalid"}'
+```
+
+With a configured map, a missing destination, inactive account or non-inspector returns HTTP 503. Without a routing map the local prototype assigns the first active inspector by email. Without an escalation map the receipt stays with its assigned inspector, marked for internal review. A configured transfer immediately revokes the former inspector's access to the receipt, scan and notes. New assignments trigger the existing in-app preference and deduplication checks. Approval of operational jurisdiction boundaries and recipients is still required. These desks are local workflow labels.
+
+Consumers can expand **Consumer rights and help in India** for practical evidence guidance, [the Consumer Protection Act, 2019](https://consumeraffairs.gov.in/pages/consumer-protection-acts), [National Consumer Helpline](https://consumerhelpline.gov.in/public/) and [e-Jagriti](https://e-jagriti.gov.in/). Links are opened manually. No receipt or case data travels with them.
 
 The standard image worker processes a dedicated `Analysis(kind="complaint")`. Receipt data, consent, hashes for duplicate review and the status timeline live in a separate owner-scoped `Record(kind="complaint")`. Contact, area and the consumer's description are excluded from the analysis context, report and notification messages. An officer decision creates a `triage` record with actor, timestamp and receipt ID and adds an audit event. Access is limited to the owner and assigned inspector. Different users of a shared demo identity have the same permissions, so shared demos must never receive personal information.
 
 | API | Input and response |
 | --- | --- |
-| POST /api/complaints | Multipart fields `images` (repeat), `product`, `issue`, `demo=true`, `request_id` (8–64 letters, digits, underscores or hyphens). Optional `contact` requires `contact_consent=true`. Optional `region` requires `location_consent=true`. The same request ID for this owner returns the original receipt on retry. Use a new ID for a new submission. |
+| POST /api/complaints | Multipart fields `images` (repeat), `product`, `issue`, `demo=true`, `request_id` (8–64 letters, digits, underscores or hyphens). Optional `contact` requires `contact_consent=true`. Optional `region` must be a state or union territory from `GET /api/regions` and requires `location_consent=true`. The same request ID for this owner returns the original receipt on retry. Use a new ID for a new submission. |
 | GET /api/complaints | `offset` defaults to 0 and `limit` defaults to 20, maximum 50. Returns `items` newest first and `more`. |
 | GET /api/complaints/{receipt_id} | Private receipt, history and linked analysis ID. An inaccessible receipt returns HTTP 404 for eligible roles. |
-| POST /api/complaints/{receipt_id}/triage | Inspector only. JSON fields `status`, `note` and `revision` (current history length). HTTP 409 for stale or closed receipts. |
+| POST /api/complaints/{receipt_id}/triage | Inspector only. JSON fields `status` (choose from the receipt’s `next_steps`), `note` for the complainant and `revision` (current history length). Private `investigation` text is mandatory for investigation, escalation and resolution. Transfers return the receipt ID and `transferred=true`. HTTP 409 for stale or closed receipts. |
 
 ## Nutrition report
 

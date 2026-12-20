@@ -248,6 +248,9 @@ def submit(s, a):
         a.stage = "Rules unavailable"
         a.error = "No active rule pack. Retry after a maintainer publishes one."
     else:
+        from .india import pin
+
+        pin(s, a)
         a.version = pack.version
         a.status = "queued"
         a.stage = "Waiting for OCR"

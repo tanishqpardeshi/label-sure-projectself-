@@ -37,3 +37,7 @@ python tests/browser.py
 See [test report](TEST_REPORT.md), [tracker](docs/FEATURE_TRACKER.md), [handoff](docs/HANDOFF.md), [architecture](docs/ARCHITECTURE.md), [decisions](DECISIONS.md) and [known issues](docs/KNOWN_ISSUES.md).
 
 Preliminary screening of selected label declarations only. This report does not certify compliance, provide legal advice, impose penalties or replace an authorised review.
+
+## India rules and complaints
+
+Open **India rules** from any stakeholder workspace to select a perspective, package type, category, jurisdiction and sales channel. The 45 draft definitions include citations, evidence and review prompts. See [catalogue verification](docs/CATALOG.md), [UI screenshots](docs/screens/) and [complaint routing](docs/SPECIAL.md).

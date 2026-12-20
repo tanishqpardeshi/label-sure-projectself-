@@ -5,8 +5,8 @@ import './style.css'
 import {Component, lazy, Suspense, useEffect, useRef, useState} from 'react'
 import type {ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Activity, Bell, Boxes, ChartNoAxesCombined, ChevronDown, CircleUser, ClipboardCheck, FlaskConical, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquareWarning, Plug, ScrollText, X} from 'lucide-react'
-import {api, ApiError, DEMO, go, post} from './api'
+import {Activity, BookOpen, Bell, Boxes, ChartNoAxesCombined, ChevronDown, CircleUser, ClipboardCheck, FlaskConical, LayoutDashboard, LoaderCircle, LogOut, Menu, MessageSquareWarning, Plug, ScrollText, X} from 'lucide-react'
+import {api, ApiError, DEMO, go, post, roleNames} from './api'
 import type {User} from './api'
 import {useData} from './data'
 import Login,{Brand} from './Login'
@@ -17,20 +17,21 @@ import Intake from './Intake'
 const Operations = lazy(()=>import('./Operations'))
 const Special = lazy(()=>import('./Special'))
 const Review = lazy(()=>import('./Review'))
+const India = lazy(()=>import('./India'))
 const Rules = lazy(()=>import('./Rules'))
 
 const routes = {
-  workspace:['Workspace',LayoutDashboard], review:['Review queue',ClipboardCheck],
+  india:['India rules',BookOpen], workspace:['Workspace',LayoutDashboard], review:['Review queue',ClipboardCheck],
   batches:['Batches',Boxes], analytics:['Analytics',ChartNoAxesCombined], partners:['Partners',Plug],
   complaints:['Complaints',MessageSquareWarning], rules:['Rule library',ScrollText],
   readiness:['Readiness',Activity], profile:['Profile',CircleUser], notifications:['Notifications',Bell]
 } as const
 type Tab=keyof typeof routes
 const nav:Record<User['role'],Tab[]>={
-  manufacturer:['workspace','batches','analytics','partners'],
-  inspector:['workspace','review','batches','analytics','partners','complaints'],
-  consumer:['complaints'],
-  maintainer:['rules','analytics','readiness']
+  manufacturer:['workspace','batches','analytics','partners','india'],
+  inspector:['workspace','review','batches','analytics','partners','complaints','india'],
+  consumer:['complaints','india'],
+  maintainer:['rules','analytics','readiness','india']
 }
 class ErrorBoundary extends Component<{children:ReactNode},{failed:boolean}> {
   state={failed:false}
@@ -85,6 +86,7 @@ function Shell({user,setUser,signOut}:{user:User;setUser:(u:User)=>void;signOut:
     if((page==='nutrition'||page==='scale')&&id&&isStaff)return <Special {...{page,user,go,id}}/>
     if(tabs.includes(page as Tab)){
       switch(page) {
+        case 'india':return <India user={user} go={go}/>
         case 'workspace':return <Workspace user={user}/>
         case 'readiness':return <Readiness/>
         case 'batches':case 'partners':case 'analytics':return <Operations {...{page,user,go,id}}/>
@@ -112,10 +114,10 @@ function Shell({user,setUser,signOut}:{user:User;setUser:(u:User)=>void;signOut:
         <div ref={account} className="account">
           <button aria-label="Account menu" className="account-btn" onClick={()=>setProfile(!profile)} aria-expanded={profile}>
             <span className="avatar">{user.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('')}</span>
-            <span className="identity">{user.name}<small>{user.role}</small></span><ChevronDown size={15}/>
+            <span className="identity">{user.name}<small>{roleNames[user.role]}</small></span><ChevronDown size={15}/>
           </button>
           {profile&&<div className="account-dropdown card">
-            <strong>{user.name}</strong><small className="muted">{user.email}</small>
+            <strong>{user.name}</strong><div className="role-label">{roleNames[user.role]}</div><small className="muted">{user.email}</small>
             <a href="#profile" onClick={()=>setProfile(false)}><CircleUser/> Profile & settings</a>
             <button onClick={logout}><LogOut/> Sign out</button>
             {error&&<div className="error" role="alert">{error}</div>}

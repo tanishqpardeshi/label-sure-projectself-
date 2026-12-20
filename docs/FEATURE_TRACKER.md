@@ -26,3 +26,5 @@ Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pyt
 | Stage 6.14 | Deployment · Dockerfile, compose.yaml, admin.py, identity.py | engine_admin, alembic check | Partial · SQLite backup and migrations pass. External deployment unverified |
 | Reviewed rules, live marketplace, identity catalogue, nutrition rubric, calibrated scale | Domain and integration owners | none | Blocked · need reviewed data, authorised credentials or hardware |
 | PostgreSQL, MinIO, PaddleOCR, OIDC, telemetry | Deployment | docs/DEPLOYMENT.md, VISION.md | Partial · configuration or adapters only, live environments unverified |
+
+| India rules and complaint phase | Catalogue, India.tsx, india.py and special.py | test_catalog, test_india, test_special | Implemented and verified locally · stakeholder preferences, 45 reference prompts, immutable export, internal escalation. Legal amendment verification partial. Production enforcement blocked pending approved sources |

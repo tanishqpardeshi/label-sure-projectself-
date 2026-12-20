@@ -1,9 +1,16 @@
-export const CATEGORIES = ['Food', 'Beverages', 'Personal care', 'Household', 'Other', 'Unknown']
+export const CATEGORIES = ['Food', 'Beverages', 'Personal care', 'Household', 'Cosmetics', 'Electronics', 'Other', 'Unknown']
 export const ORIGINS = ['domestic', 'imported', 'unknown']
 export const DISCLAIMER = 'Preliminary screening of selected label declarations only. This report does not certify compliance, provide legal advice, impose penalties or replace an authorised review.'
 export const DEMO = 'DEMO RULES — illustrative checks only'
 
 export type Role = 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
+export const roleNames:Record<Role,string>={
+  manufacturer:'Manufacturer',inspector:'Legal Metrology Inspector',maintainer:'Administrator',consumer:'Consumer'
+}
+export const PERSPECTIVES = [
+  'Manufacturer','MSME','Consumer','Legal Metrology Inspector','Administrator',
+  'Importer','Packer','E-commerce seller','Grievance officer'
+]
 export interface User {
   id: string; email: string; name: string; role: Role
   prefs: Record<'assignment' | 'batch' | 'review' | 'rules', boolean>

@@ -34,6 +34,7 @@ class Credentials(BaseModel):
 
 
 class Demo(BaseModel):
+    msme: bool | None = None
     model_config = ConfigDict(extra="forbid")
     role: Literal["manufacturer", "consumer", "inspector", "maintainer"]
 
@@ -135,6 +136,7 @@ def issue_session(
 @router.get("/demo")
 def demo_available():
     from .identity import enabled
+
     return {"enabled": core.DEMO, "oidc": enabled()}
 
 
@@ -157,6 +159,13 @@ def demonstration(
     )
     if not user:
         raise HTTPException(403, "This demonstration identity is unavailable.")
+    if payload.role == "manufacturer" and payload.msme is not None:
+        from .india import Preferences as Guidance
+        from .india import change
+
+        change(
+            s, user, Guidance(perspective="MSME" if payload.msme else "Manufacturer")
+        )
     return issue_session(s, user, request, response)
 
 

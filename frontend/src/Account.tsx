@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import type {FormEvent} from 'react'
-import {Bell, BellRing, Check, CircleCheck, Save, Send, TriangleAlert} from 'lucide-react'
-import {api,go,post,type User} from './api'
+import {BookOpen, ArrowUpRight, Bell, BellRing, Check, CircleCheck, Save, Send, TriangleAlert} from 'lucide-react'
+import {api,go,post,roleNames,PERSPECTIVES,type User} from './api'
 import {formatDate,useData} from './data'
 
 export type Alert={id:string;message:string;created_at:string;read:boolean;analysis_id:string|null}
@@ -23,6 +23,40 @@ export function Notifications({alerts,error,refresh}:{alerts?:Alert[];error?:str
         {item.analysis_id&&<button className="btn small" onClick={()=>go('analysis',item.analysis_id!)}>Open record</button>}</div>
     </article>)}
   </section>
+}
+function IndiaPreferences({user}:{user:User}){
+  const {data,error,refresh}=useData<{preferences:{perspective:string}}>('/india')
+  const [choice,setChoice]=useState('')
+  const [state,setState]=useState<'idle'|'pending'|'saved'>('idle')
+  const [failure,setFailure]=useState('')
+  const perspective=choice||data?.preferences?.perspective||roleNames[user.role]
+  async function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    setState('pending');setFailure('')
+    try{
+      await api('/india',{method:'PUT',body:JSON.stringify({perspective})})
+      setState('saved');refresh()
+    }catch(e){setFailure((e as Error).message);setState('idle')}
+  }
+  return <form className="stack card" onSubmit={save}>
+    <h2 className="row"><BookOpen size={20}/>India rules</h2>
+    <p className="muted">Choose which guidance you see. Your account permissions stay the same.</p>
+    {error&&<div className="error" role="alert">{error} <button type="button" className="btn small" onClick={refresh}>Retry</button></div>}
+    {data&&<>
+      <label>Guidance perspective
+        <select value={perspective} disabled={state==='pending'} onChange={e=>{setChoice(e.target.value);setState('idle');setFailure('')}}>
+          {PERSPECTIVES.map(p=><option key={p}>{p}</option>)}
+        </select>
+      </label>
+      <div className="spread">
+        <button className="btn" disabled={state==='pending'}><Save/>Save perspective</button>
+        <a className="row" href="#india">India rules & preferences <ArrowUpRight size={16}/></a>
+      </div>
+    </>}
+    {!data&&!error&&<p role="status">Loading preferences…</p>}
+    {failure&&<p role="alert" className="error">{failure}</p>}
+    {state==='saved'&&<p role="status" className="notice">Guidance preference saved.</p>}
+  </form>
 }
 export function Profile({user,save}:{user:User;save:(u:User)=>void}){
   const [prefs,setPrefs]=useState(user.prefs),[name,setName]=useState(user.name)
@@ -50,13 +84,15 @@ export function Profile({user,save}:{user:User;save:(u:User)=>void}){
     <h1>Profile & preferences</h1>
     <div className="split">
       <form onSubmit={submit} className="stack card">
-        <h2>Your account</h2><p className="muted">{user.email} · {user.role}</p>
+        <h2>Your account</h2><p className="muted">{user.email} · {roleNames[user.role]}</p>
         <label>Display name<input required maxLength={70} value={name} onChange={e=>setName(e.target.value)}/></label>
         <h3>In-app notifications</h3>
         {(['assignment','review','batch','rules'] as const).map((key,i)=><label key={key} className="choice"><input type="checkbox" checked={prefs[key]??true} onChange={e=>setPrefs({...prefs,[key]:e.target.checked})}/>{['New assignments','Review decisions','Batch completion','Rule updates'][i]}</label>)}
         <button className="btn primary" disabled={pending}><Save/> Save preferences</button>
         {notice&&<p role="status">{notice}</p>}
       </form>
+      <div className="stack">
+      <IndiaPreferences user={user}/>
       <form onSubmit={e=>submit(e,true)} className="stack card">
         <h2>Give feedback</h2>
         <label>How easy was your inspection?<select name="rating" required defaultValue=""><option disabled value="">Rate your experience</option>{['Very difficult','Difficult','Neutral','Easy','Very easy'].map((r,i)=><option value={i+1} key={r}>{i+1} · {r}</option>)}</select></label>
@@ -64,6 +100,7 @@ export function Profile({user,save}:{user:User;save:(u:User)=>void}){
         <button className="btn" disabled={pending}><Send/> Send feedback</button>
         {thanks&&<p role="status">{thanks}</p>}
       </form>
+      </div>
     </div>
   </section>
 }

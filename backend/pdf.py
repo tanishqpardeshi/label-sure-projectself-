@@ -411,5 +411,19 @@ def render(snapshot: dict, get_image: Callable[[str], bytes]) -> bytes:
         document.findings()
         document.evidence(get_image)
         document.observations()
+        if snapshot.get("india"):
+            context = snapshot["context"]
+            document.heading("India reference checklist")
+            document.label(
+                "Guidance only",
+                f"{context['perspective']} / {context['package']} / {context['guidance_version']}. Unreviewed references. No legal determination.",
+            )
+            for rule in snapshot["india"]:
+                document.label(
+                    rule["title"],
+                    f"{rule['status']} · {rule['framework']} {rule['clause']} · {rule['action']}",
+                )
+            for note in context["reference_notes"]:
+                document.label(note["rule"], note["citation"] + " · " + note["text"])
         document.c.save()
         return stream.getvalue()

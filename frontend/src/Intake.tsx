@@ -86,6 +86,7 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
   const [draft,setDraft]=useState(initial)
   const {data:parent,error:parentError}=useData<Analysis>(parentId?'/analyses/'+parentId:'')
   const context=draft?.context||parent?.context
+  const {data:guidance}=useData<any>("/india")
   const {data:regions}=useData<string[]>('/regions')
   const {data:capabilities}=useData<{scripts:string[];version:number}>('/capabilities')
   const [consent,setConsent]=useState(false),[camera,setCamera]=useState(false)
@@ -208,6 +209,7 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
         <div className="stack">
           <fieldset className="card stack" disabled={!!busy||!!context}>
             <h2>Product details</h2>
+            {guidance&&<><a href="#india">India rules · {guidance.preferences.perspective} ↗</a><label>Package type<select name="package" defaultValue={context?.package||guidance.preferences.package}>{guidance.packages.map((v:string)=><option key={v}>{v}</option>)}</select></label><label>Sales channel<select name="online" defaultValue={String(context?.online??guidance.preferences.online)}><option value="false">Package only</option><option value="true">Sold online</option></select></label></>}
             <p className="muted">{context?'Saved context · read only':'Your inputs are recorded separately from OCR evidence.'}</p>
             <label>Product name (optional)<input name="name" placeholder="e.g. Sea salt chips" maxLength={120} defaultValue={draft?.name||parent?.name}/></label>
             <div className="inline-fields">

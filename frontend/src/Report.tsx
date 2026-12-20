@@ -1,3 +1,4 @@
+import {IndiaReport} from './India'
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowLeft, ArrowRight, ChevronDown, CircleCheck, CircleHelp, CircleX,
@@ -358,6 +359,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
       <Exports id={report.id}/>
     </div>
     <Summary report={report} analysis={analysis} go={go}/>
+    <IndiaReport report={report} show={id=>{const r=report.regions.find(x=>x.id===id);if(r)show(r)}}/>
     <div className="rv-layout" ref={viewer}>
       <Viewer key={panel} report={report} panel={panel} selected={selected}
         setPanel={id => { setPanel(id); setSelected(null) }} inspect={inspect}/>

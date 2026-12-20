@@ -11,6 +11,7 @@ type Props = { user: User; go: typeof go; page: string; id?: string }
 type Receipt = {
   id: string; product: string; status: string; created_at: string; issue: string
   analysis_id: string; processing: string; contact: string; region: string
+  desk: string; next_steps: string[]; investigation: {status:string;at:string;note:string}[]
   possible_duplicate: string | null; history: {status: string; at: string; note: string}[]
 }
 type ReceiptList = {items: Receipt[]; more: boolean}
@@ -55,6 +56,7 @@ function useData<T>(path: string) {
 }
 
 function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}) {
+  const regions = useData<string[]>('regions')
   const [contact, setContact] = useState(false)
   const [region, setRegion] = useState(false)
   const [error, setError] = useState('')
@@ -93,8 +95,12 @@ function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}
         onChange={e => setContact(e.target.checked)}/>Share my contact with the inspector</label>
       {contact && <label>Email or phone<input name="contact" maxLength={140} required /></label>}
       <label className="sp-check"><input type="checkbox" name="location_consent" checked={region}
-        onChange={e => setRegion(e.target.checked)}/>Share my region with the inspector</label>
-      {region && <label>State or district<input name="region" maxLength={60} required placeholder="Leave out your street address"/></label>}
+        onChange={e => setRegion(e.target.checked)}/>Share my state or union territory for routing</label>
+      {region && <>{regions.notice}<label>State or union territory of purchase<select name="region" defaultValue="" required>
+        <option value="" disabled>Select an area</option>
+        {regions.data?.map(name => <option key={name}>{name}</option>)}
+      </select></label></>}
+      <small className="muted">Leave this unchecked to use general review. No GPS coordinates are collected.</small>
     </div>
     <label className="sp-check"><input name="demo" type="checkbox" required/>Run a demonstration scan on my photos</label>
     <small className="muted">{DEMO}. {DISCLAIMER}</small>
@@ -117,7 +123,10 @@ function CompareReceipt({id}: {id: string}) {
   </div>
 }
 
-function Triage({receipt, saved}: {receipt: Receipt; saved: (r: Receipt) => void}) {
+type Change = Receipt | {id:string;transferred:true}
+
+function Triage({receipt, saved}: {receipt: Receipt; saved: (r: Change) => void}) {
+  const [status, setStatus] = useState(receipt.next_steps[0])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -126,16 +135,20 @@ function Triage({receipt, saved}: {receipt: Receipt; saved: (r: Receipt) => void
     setError('')
     setBusy(true)
     try {
-      saved(await post<Receipt>('complaints/' + receipt.id + '/triage', {...body, revision: receipt.history.length}))
+      saved(await post<Change>('complaints/' + receipt.id + '/triage', {...body, revision: receipt.history.length}))
     } catch (e) { setError(message(e)) } finally { setBusy(false) }
   }
   return <form className="stack sp-inset" onSubmit={submit}>
     {receipt.possible_duplicate && <CompareReceipt id={receipt.possible_duplicate}/>}
-    <label>Review status<select name="status">
-      <option>In review</option>
-      {receipt.possible_duplicate && <option>Duplicate</option>}
-      <option>Closed</option>
+    <label>Review status<select name="status" value={status} onChange={e => setStatus(e.target.value)}>
+      {receipt.next_steps.map(step => <option key={step}>{step}</option>)}
     </select></label>
+    {status === 'Escalated' && <p className="notice">Internal escalation only. If a supervisor is configured, this receipt will move to their queue and leave yours. Otherwise the case stays here for follow-up.</p>}
+    {status === 'Resolved' && <p className="notice">Explain the outcome and any next steps to the consumer. Resolution closes the receipt.</p>}
+    {['Investigating','Escalated','Resolved'].includes(status) && <label>
+      {status === 'Investigating' ? 'Evidence examined' : status === 'Escalated' ? 'Reason for escalation' : 'Resolution details'}
+      <textarea name="investigation" required maxLength={1000} rows={3} placeholder="Internal notes for the assigned inspector only"/>
+    </label>}
     <label>Note for the complainant<textarea name="note" required maxLength={500} rows={2} /></label>
     {error && <p className="error" role="alert">{error}</p>}
     <button className="btn primary" disabled={busy}><Check size={16}/>{busy ? 'Saving…' : 'Update receipt'}</button>
@@ -163,7 +176,15 @@ function Complaints({user, go}: Props) {
     setData({items: [r], more: false})
     reload()
   }
-  function updated(r: Receipt) {
+  function updated(r: Change) {
+    if ('transferred' in r) {
+      setData(undefined)
+      setFeedback('Complaint transferred to an internal supervisor.')
+      setFocus('')
+      setOffset(0)
+      reload()
+      return
+    }
     setData(prev => prev ? {...prev, items: prev.items.map(item => item.id === r.id ? r : item)} : prev)
     setFeedback('Receipt ' + r.id + ' updated.')
     setFocus(r.id)
@@ -176,6 +197,20 @@ function Complaints({user, go}: Props) {
         <MessageSquareText size={18}/>New complaint</button>}
     </div>
     <p className="muted">A suspected issue requires human review. A screening result cannot confirm a complaint.</p>
+    {!officer && <details className="card">
+      <summary>Consumer rights and help in India</summary>
+      <div className="stack">
+        <p>Consumers can ask for clear information on quantity, quality and price, raise a concern and seek redress. Other consumer rights cover safety, choice and awareness. See section 2(9) of the Consumer Protection Act, 2019.</p>
+        <p>Keep the original pack, dated purchase receipt, seller details and clear photographs of all declarations. Explain the suspected issue and what remedy you seek. Avoid sharing payment details or identity documents here.</p>
+        <p>For independent guidance, contact the National Consumer Helpline on 1915. To explore a formal complaint, consult the appropriate consumer commission or the e-Jagriti portal. Check current procedures and jurisdiction directly with the official service.</p>
+        <div className="row">
+          <a href="https://consumeraffairs.gov.in/pages/consumer-protection-acts" target="_blank" rel="noreferrer">Consumer Protection Act and updates ↗</a>
+          <a href="https://consumerhelpline.gov.in/public/" target="_blank" rel="noreferrer">National Consumer Helpline ↗</a>
+          <a href="https://e-jagriti.gov.in/" target="_blank" rel="noreferrer">e-Jagriti ↗</a>
+        </div>
+        <small>These links open official sites. LabelSure does not send your complaint to them. This general information does not replace legal advice.</small>
+      </div>
+    </details>}
     {feedback && <div className="notice row" role="status"><ShieldCheck size={18}/>{feedback}</div>}
     <div className={!officer && creating ? 'sp-two' : ''}>
       {!officer && creating && <PrivateForm saved={submitted} demo={user.email.endsWith('@demo.invalid')}/>}
@@ -191,7 +226,7 @@ function Complaints({user, go}: Props) {
             <span className="row"><span className="badge"><Clock size={14}/>{r.status}</span><ChevronDown size={16}/></span>
           </summary>
           <div className="stack sp-body">
-            <small className="muted">Receipt {r.id}</small>
+            <small className="muted">Receipt {r.id} · {r.desk}</small>
             <p>{r.issue}</p>
             {(r.contact || r.region) && <div className="sp-inset">
               {r.contact && <p><strong>Contact</strong> · {r.contact}</p>}
@@ -202,7 +237,13 @@ function Complaints({user, go}: Props) {
             <ol className="sp-timeline">{r.history.map((entry,i) => <li key={i}>
               <small>{entry.status} · {stamp(entry.at)}</small>{entry.note}
             </li>)}</ol>
-            {officer && focus === r.id && !['Closed','Duplicate'].includes(r.status) &&
+            {officer && r.investigation.length > 0 && <details className="sp-inset">
+              <summary>Internal investigation notes</summary>
+              <ol className="sp-timeline">{r.investigation.map((entry,i) => <li key={i}>
+                <small>{entry.status} · {stamp(entry.at)}</small>{entry.note}
+              </li>)}</ol>
+            </details>}
+            {officer && focus === r.id && r.next_steps.length > 0 &&
               <Triage key={r.history.length} receipt={r} saved={updated}/>}
           </div>
         </details>)}

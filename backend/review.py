@@ -221,6 +221,10 @@ def _revise(s, a, flag, user, reason):
         snapshot["notices"].append(
             "Code comparisons refer to the original printed readings."
         )
+    if "india" in snapshot:
+        from .india import guide
+
+        snapshot["india"] = guide(a.context, fields)
     complete(s, revision, snapshot)
     return revision.id
 

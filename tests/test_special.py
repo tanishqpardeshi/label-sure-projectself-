@@ -306,3 +306,75 @@ def test_invalid_second_photo_removes_private_objects(client, login):
     assert response.status_code == 422
     assert client.get("/api/complaints").json()["items"] == []
     assert list(storage.keys()) == []
+
+
+def test_state_assignment_internal_investigation_and_escalation(
+    client, login, monkeypatch
+):
+    local = {
+        "email": "state-inspector@example.invalid",
+        "password": secrets.token_urlsafe(20),
+    }
+    with Session(core.database) as db:
+        db.add(
+            core.User(
+                name="State desk",
+                role="inspector",
+                email=local["email"],
+                password_hash=hasher.hash(local["password"]),
+            )
+        )
+        db.commit()
+    monkeypatch.setenv(
+        "COMPLAINT_ROUTES",
+        '{"Delhi":"state-inspector@example.invalid","*":"inspector@demo.invalid"}',
+    )
+    monkeypatch.setenv("COMPLAINT_ESCALATIONS", '{"*":"inspector@demo.invalid"}')
+    login("consumer")
+    assert (
+        complaint(client, region="nonexistent", location_consent="true").status_code
+        == 422
+    )
+    filed = complaint(client, region="Delhi", location_consent="true").json()
+    assert filed["desk"] == "Delhi review" and filed["next_steps"] == []
+    path = "/api/complaints/" + filed["id"]
+    login("inspector")
+    assert client.get(path).status_code == 404
+    assert client.post("/api/login", json=local).is_success
+
+    def change(status, rev, internal="Evidence note"):
+        return client.post(
+            path + "/triage",
+            json={
+                "status": status,
+                "revision": rev,
+                "investigation": internal,
+                "note": "Visible progress",
+            },
+        )
+
+    assert change("Resolved", 1).status_code == 422
+    assert change("Investigating", 1, "").status_code == 422
+    assert change("Investigating", 1).json()["status"] == "Investigating"
+    assert change("Escalated", 2).json()["transferred"] is True
+    assert client.get(path).status_code == 404
+    assert client.get("/api/analyses/" + filed["analysis_id"]).status_code == 404
+    login("inspector")
+    assert len(client.get(path).json()["investigation"]) == 2
+    assert change("Resolved", 3).json()["status"] == "Resolved"
+    assert change("In review", 4).status_code == 409
+    login("consumer")
+    receipt = client.get(path)
+    assert receipt.json()["status"] == "Resolved"
+    assert len(receipt.json()["history"]) == 4
+    assert "Evidence note" not in receipt.text and "Visible progress" in receipt.text
+
+
+def test_no_unapproved_fallback_when_officer_is_unavailable(client, login, monkeypatch):
+    login("consumer")
+    monkeypatch.setenv("COMPLAINT_ROUTES", '{"Delhi":"manufacturer@demo.invalid"}')
+    assert complaint(client, region="Delhi", location_consent="true").status_code == 503
+    assert (
+        complaint(client, region="Kerala", location_consent="true").status_code == 503
+    )
+    assert not client.get("/api/complaints").json()["items"]

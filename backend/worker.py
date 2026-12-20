@@ -161,6 +161,9 @@ def run(s, aid, token):
         revision=None,
     )
     snapshot.update(watermark=engine.WATERMARK, disclaimer=engine.DISCLAIMER)
+    from .india import guide
+
+    snapshot["india"] = guide(a.context, fields)
     complete(s, a, snapshot)
     s.commit()
 

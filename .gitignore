@@ -10,3 +10,8 @@ dist/
 .ruff_cache/
 *.tsbuildinfo
 backups/
+.env.*
+!.env.example
+*.pem
+*.key
+*.log

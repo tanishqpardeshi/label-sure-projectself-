@@ -24,7 +24,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import account, core, identity, operations, pdf, review, special, storage, worker
+from . import (
+    account,
+    core,
+    identity,
+    india,
+    operations,
+    pdf,
+    review,
+    special,
+    storage,
+    worker,
+)
 from .models import Analysis, Heartbeat, ImageAsset, uid
 from .views import detail, summary
 
@@ -60,7 +71,9 @@ async def protection(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception as exc:
-        logging.getLogger(__name__).error("Request failure %s %s", ref, type(exc).__name__)
+        logging.getLogger(__name__).error(
+            "Request failure %s %s", ref, type(exc).__name__
+        )
         response = JSONResponse(
             {"detail": f"Could not complete request. Retry with reference {ref}."}, 500
         )
@@ -80,6 +93,7 @@ app.include_router(operations.router)
 app.include_router(special.router)
 app.include_router(account.router)
 app.include_router(review.router)
+app.include_router(india.router)
 identity.install(app)
 
 S = Depends(core.db)
@@ -155,6 +169,10 @@ def ready(s: Session = S, user=U):
 
 
 class Context(BaseModel):
+    package: (
+        Literal["Retail", "Wholesale", "Industrial", "Institutional", "Unknown"] | None
+    ) = None
+    online: bool | None = None
     category: str = Field(default="Unknown", max_length=100)
     origin: Literal["domestic", "imported", "unknown"] = "unknown"
     jurisdiction: str = Field(default="IN", max_length=50)

@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import type {FormEvent} from 'react'
-import {ArrowRight, Check, ClipboardCheck, Eye, EyeOff, Factory, FlaskConical, KeyRound, LockKeyhole, Mail, ShieldCheck, ShoppingBag} from 'lucide-react'
+import {ArrowRight, Check, ClipboardCheck, Eye, EyeOff, Factory, FlaskConical, KeyRound, LockKeyhole, Mail, ShieldCheck, ShoppingBag, Store} from 'lucide-react'
 import {api, post} from './api'
 import type {Role, User} from './api'
 
@@ -49,8 +49,11 @@ export function Pack(){
 }
 
 const roles = [
-  ['manufacturer', 'Manufacturer',Factory], ['inspector','Inspector',ClipboardCheck],
-  ['maintainer','Maintainer',ShieldCheck], ['consumer','Consumer',ShoppingBag],
+  ['manufacturer', 'Manufacturer', Factory],
+  ['manufacturer', 'MSME', Store],
+  ['consumer','Consumer', ShoppingBag],
+  ['maintainer','Administrator', ShieldCheck],
+  ['inspector','Legal Metrology Inspector', ClipboardCheck],
 ] as const
 
 export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:string}){
@@ -58,12 +61,13 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
   const [show,setShow]=useState(false),[busy,setBusy]=useState(false)
   const [error,setError]=useState(notice)
   useEffect(()=>{api('/demo').then(d=>{setDemo(d.enabled);setOidc(d.oidc)}).catch(()=>setDemo(false))},[])
-  async function signIn(role?:Role, event?:FormEvent<HTMLFormElement>){
+  async function signIn(role?:Role, event?:FormEvent<HTMLFormElement>, msme=false){
     event?.preventDefault()
     if(busy) return
     setBusy(true);setError('')
     try {
-      const credentials=event?Object.fromEntries(new FormData(event.currentTarget)):{role}
+      const credentials=event?Object.fromEntries(new FormData(event.currentTarget)):
+        role==='manufacturer'?{role,msme}:{role}
       onLogin(await post<User>(role?'/demo':'/login',credentials))
     }catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
@@ -83,9 +87,9 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
           {oidc&&<a className="btn" href="/api/oidc"><ShieldCheck/> Sign in with organisation</a>}
         </form>
         {demo&&<section className="demo-logins">
-          <h2><FlaskConical/> Try a demo account</h2>
-          <p className="muted">Shared demo data. Use sample images only.</p>
-          <div>{roles.map(([role,title,Icon])=><button className="btn" key={role} disabled={busy} onClick={()=>signIn(role)}><Icon/>{title}</button>)}</div>
+          <h2><FlaskConical/> Choose a demo role</h2>
+          <p className="muted">Use sample images only. Demo accounts are shared.</p>
+          <div>{roles.map(([role,title,Icon])=><button className="btn" key={title} disabled={busy} onClick={()=>signIn(role,undefined,title==='MSME')}><Icon/>{title}</button>)}</div>
         </section>}
       </div>
       <div className="auth-foot"><LockKeyhole size={15}/> For access or a password reset, contact your administrator.</div>
