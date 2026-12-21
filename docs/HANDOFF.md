@@ -1,3 +1,22 @@
+## Latest GitHub reconciliation — Node runtime changes
+
+User commit `a7188f77404fd166f0e0cf0817aabeac71b32b55` adds the root Node/Express server and frontend changes after the previous checkpoint `7470346`. The repository is now `tanishqpardeshi/label-sure-projectself-`; default branch remains `feature/india-regulatory-guidance`. Preserve these changes and the existing Python backend.
+
+Branch `fix/ocr-fixture-content-match` starts from that user commit. Fix `1dc228fee568d3234ace3cc53cce4352153a2dc4` removes the client-filename fallback in `server/vision.ts`: only content matching a registered sample may receive predefined OCR results. Arbitrary uploads named `front.png`, for example, must no longer receive sample declarations.
+
+Verification: source and GitHub commit inspected through the GitHub connector. Tests, dependency installation, lint, build and live application checks NOT RUN: selected Cloud executor failed startup with `environment_startup_failed`. Local checkout status and uncommitted files could not be inspected or synchronized. Earlier test results below apply to earlier checkpoints, not the newly added Node runtime.
+
+Status:
+- Filename fallback fix: implemented; runtime verification pending.
+- Node OCR: still demonstration fixtures / unavailable-engine response, not live OCR.
+- Current root check/build scripts: frontend TypeScript only; server typechecking and dependency compatibility still need verification.
+- Approved, effective-dated legal pack and complete India/state coverage: not established by this checkpoint. Draft references must remain draft.
+- Live storage, complaint workflows and role permissions in the new Node runtime: need verification before production claims.
+
+Exact next task: restore a working executor, fetch both branches, inspect local changes without resetting, and run the repository checks against the user's current code. Add/run a regression check that unrelated image bytes named `front.png` return no fixture readings, while actual sample bytes still work under a renamed filename. Then reconcile the Node runtime with existing Python OCR/persistence services, preserve the new UI, verify manufacturer/MSME/consumer/inspector/admin permissions, and implement the outstanding legal review and live-service integration against the original specification. Commit and push small checkpoints before session limits; no automatic work or push after execution stops is guaranteed.
+
+---
+
 # Handoff
 
 The feature/india-regulatory-guidance branch preserves the original main checkpoint 84860d4 and adds stakeholder preferences, 45 draft legal references and complaint routing. Review docs/CATALOG.md and docs/SPECIAL.md for boundaries. Permission tests and immutable report tests are in tests/test_india.py. The last integrated suite passed 153 tests. The local demo uses SQLite and Tesseract. Reviewed legal screening requires an approved, effective-dated legal pack. State coverage is partial. External services, hardware and production readiness are unverified.
