@@ -123,7 +123,7 @@ function currentUser(req: Request): User | null {
   const session = db.sessions.get(digest(raw))
   if (!session || session.expires_at <= now()) return null
   const user = db.users.get(session.user_id)
-  return user && user.active ? user : null
+  return user && user.active && (DEMO_ENABLED || !user.email.endsWith('@demo.invalid')) ? user : null
 }
 
 function requireUser(req: Request, res: Response, roles?: Role[]): User | null {
@@ -1364,6 +1364,18 @@ app.post('/api/scale/:id', (req, res) => {
 })
 
 // --- Complaints ---
+function complaintOfficer(region: string, escalation = false): User | undefined {
+  const config = escalation ? process.env.COMPLAINT_ESCALATIONS : process.env.COMPLAINT_ROUTES
+  let routes: Record<string, string>
+  try { routes = JSON.parse(config ?? '{}') } catch { return undefined }
+  if (!routes || typeof routes !== 'object' || Array.isArray(routes) ||
+      Object.values(routes).some(v => typeof v !== 'string' || !v.trim())) return undefined
+  const email = (routes[region] ?? routes['*'])?.trim().toLowerCase()
+  if (!email && (escalation || Object.keys(routes).length)) return undefined
+  return Array.from(db.users.values()).filter(u => u.active && u.role === 'inspector' &&
+    (DEMO_ENABLED || !u.email.endsWith('@demo.invalid')) && (!email || u.email === email))
+    .sort((a,b) => a.email.localeCompare(b.email))[0]
+}
 function complaintDto(r: GenericRecord, a: AnalysisRow, user: User) {
   const history = (r.data.history as Array<Record<string, unknown>>) ?? []
   const state = String(history[history.length - 1]?.status ?? 'Received')
@@ -1424,6 +1436,11 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
   if (!imgs.length || !product || !issue) return res.status(422).json({ detail: 'Enter the product and issue, and add one to six photos.' })
   const region = String(req.body?.region ?? '').trim()
   if (region && !REGIONS.includes(region)) return res.status(422).json({ detail: 'Choose a listed state or union territory.' })
+  const consent = (value: unknown) => ['on', 'true', '1'].includes(String(value))
+  if ((String(req.body.contact || '').trim() && !consent(req.body.contact_consent)) ||
+      (region && !consent(req.body.location_consent))) {
+    return res.status(422).json({ detail: 'Remove optional details or consent to sharing them with the assigned officer.' })
+  }
   const fingerprint = crypto.createHash('sha256').update(imgs.map(f => crypto.createHash('sha256').update(f.buffer).digest('hex')).sort().join(':')).digest('hex')
   const requestId = String(req.body?.request_id || uid()).slice(0, 128)
   const key = `complaint:${user.id}:${requestId}`
@@ -1436,7 +1453,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
     return res.json(complaintDto(previous, saved, user))
   }
   const duplicate = Array.from(db.records.values()).find(r => r.kind === 'complaint' && r.owner_id === user.id && r.data.fingerprint === fingerprint)
-  const officer = Array.from(db.users.values()).find((u) => u.role === 'inspector' && u.active)
+  const officer = complaintOfficer(region)
   if (!officer) return res.status(503).json({ detail: 'No active inspector for this desk.' })
   try {
     const a = createAnalysis(user, product, { category: 'Other', origin: 'unknown', mode: 'demo' }, 'complaint')
@@ -1447,7 +1464,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
     const rec: GenericRecord = {
       id, owner_id: user.id, kind: 'complaint', analysis_id: a.id, unique_key: key, created_at: created,
       data: {
-        issue, contact: String(req.body?.contact ?? '').trim(), region,
+        issue, contact_consent: consent(req.body.contact_consent), location_consent: consent(req.body.location_consent), contact: String(req.body?.contact ?? '').trim(), region,
         desk: region ? `${region} review` : 'General review',
         history: [{ status: 'Received', at: created, note: 'Assigned for private review.' }],
         investigation: [], possible_duplicate: duplicate?.id || null, fingerprint, request_digest: requestDigest,
@@ -1477,12 +1494,25 @@ app.post('/api/complaints/:id/triage', (req, res) => {
   if (!note || note.length > 2000 || !complaintDto(r, a, user).next_steps.includes(status)) return res.status(422).json({ detail: 'Choose an available status and enter a note (up to 2000 characters).' })
   if (['Investigating', 'Escalated', 'Resolved'].includes(status) && !String(req.body?.investigation || '').trim()) return res.status(422).json({ detail: 'Record the evidence examined, escalation reason or resolution details.' })
   const at = now()
+  const supervisor = status === 'Escalated' ? complaintOfficer(String(r.data.region || ''), true) : undefined
+  if (status === 'Escalated' && !supervisor && process.env.COMPLAINT_ESCALATIONS?.trim() &&
+      process.env.COMPLAINT_ESCALATIONS.trim() !== '{}') {
+    return res.status(503).json({ detail: 'Escalation desk unavailable. Ask the administrator to check the configured inspector.' })
+  }
   const inv = [...((r.data.investigation as Array<Record<string, unknown>>) ?? [])]
   if (req.body?.investigation) inv.push({ status, at, note: String(req.body.investigation).trim() })
   r.data = { ...r.data, history: [...history, { status, at, note }], investigation: inv,
     ...(status === 'Escalated' ? { desk: 'Escalated · awaiting internal review' } : {}) }
+  if (supervisor && supervisor.id !== user.id) {
+    a.assigned_id = supervisor.id
+    r.data.desk = 'Internal escalation review'
+    r.data.possible_duplicate = null
+    notify(supervisor.id, 'assignment', 'A complaint needs escalation review.', 'escalation:' + r.id, a.id)
+    audit(user.id, 'complaint.transfer', r.id)
+  }
   audit(user.id, 'complaint.triage', r.id)
   notify(r.owner_id, 'review', `Complaint status updated to ${status}.`, `triage:${r.id}:${history.length}`, a.id)
+  if (a.assigned_id !== user.id) return res.json({ transferred: true })
   res.json(complaintDto(r, a, user))
 })
 

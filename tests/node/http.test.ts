@@ -12,7 +12,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
   const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', NODE_ENV: 'production' }
   const password = 'synthetic-test-password-only'
-  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer']]) {
+  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
     assert.equal(provision.status, 0, provision.stderr)
   }
@@ -56,7 +56,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     return response.headers.get('set-cookie')!.split(';')[0]
   }
   try {
-    await start()
+    await start({ COMPLAINT_ROUTES: JSON.stringify({ '*': 'officer@test.invalid' }), COMPLAINT_ESCALATIONS: JSON.stringify({ '*': 'supervisor@test.invalid' }) })
     assert.equal((await request('/api/demo', '', { role: 'maintainer' })).status, 404)
     assert.equal((await request('/api/login', '', { email: 'maker@test.invalid', password: 'wrong' })).status, 401)
     const maker = await login('maker@test.invalid')
@@ -116,6 +116,11 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     complaintBody.append('product', 'Synthetic complaint')
     complaintBody.append('issue', 'Check declaration')
     complaintBody.append('contact', 'private@test.invalid')
+    assert.equal((await request('/api/complaints', consumer, complaintBody)).status, 422)
+    complaintBody.set('contact_consent', 'on')
+    complaintBody.set('region', 'Kerala')
+    assert.equal((await request('/api/complaints', consumer, complaintBody)).status, 422)
+    complaintBody.set('location_consent', 'on')
     const created = await request('/api/complaints', consumer, complaintBody)
     assert.equal(created.status, 201, await created.clone().text())
     const receipt = await created.json()
@@ -130,8 +135,23 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Investigating', note: 'Started', investigation: 'Examined uploaded label' })).status, 200)
     assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 2, status: 'Resolved', note: 'Completed', investigation: 'Recorded review conclusion' })).status, 200)
     assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 3, status: 'Investigating', note: 'reopen' })).status, 422)
+    complaintBody.set('request_id', 'second')
+    const second = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    const url = '/api/complaints/' + second.id
+    const supervisor = await login('supervisor@test.invalid')
+    assert.equal((await request(url, supervisor)).status, 404)
+    assert.equal((await request(url, officer).then(r => r.json())).possible_duplicate, receipt.id)
+    assert.equal((await request(url + '/triage', officer, { revision: 1, status: 'Duplicate', note: 'Same panels reviewed' })).status, 200)
+    complaintBody.set('request_id', 'third')
+    const third = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    const transfer = '/api/complaints/' + third.id
+    assert.deepEqual(await request(transfer + '/triage', officer, { revision: 1, status: 'Escalated', note: 'Internal review', investigation: 'Check price' }).then(r => r.json()), { transferred: true })
+    assert.equal((await request(transfer, officer)).status, 404)
+    assert.equal((await request('/api/analyses/' + third.analysis_id, officer)).status, 404)
+    assert.equal((await request(transfer, supervisor).then(r => r.json())).status, 'Escalated')
     await stop()
     await start()
+    assert.equal((await request(transfer, supervisor)).status, 200)
     assert.deepEqual(await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json()), sampleReport)
     const savedReceipt = await request(`/api/complaints/${receipt.id}`, consumer).then(r => r.json())
     assert.equal(savedReceipt.status, 'Resolved')

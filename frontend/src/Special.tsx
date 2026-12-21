@@ -204,7 +204,7 @@ function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}
         </select></label></>}
         <small className="muted">No GPS coordinates are collected. No complaint is forwarded to authorities.</small>
       </div>
-      <label className="sp-check"><input name="demo" type="checkbox" required/>Run a demonstration scan on my photos</label>
+      <label className="sp-check"><input name="demo" type="checkbox" value="true" required/>Run a demonstration scan on my photos</label>
       <small className="muted">{DEMO}. {DISCLAIMER}</small>
       {error && <div className="error" role="alert">{error}</div>}
       <button className="btn primary" disabled={busy || !files.length}>{busy ? 'Scanning & saving…' : 'Scan label & submit'}<ArrowRight size={17}/></button>

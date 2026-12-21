@@ -30,10 +30,12 @@ This is a **single-process local pilot**, not PostgreSQL/MinIO integration. It k
 
 `npm test` runs real Node HTTP tests with isolated storage and locally provisioned accounts: upload/OCR, private images and exports, non-escalating preferences, complaint isolation/status history, login/logout and restart persistence. OCR integration additionally tests crop, rotation, blank/corrupt images and missing engines. `npm run check`, `npm run lint` and `npm run build` cover server and frontend.
 
-Complaints support private receipts, idempotent submissions, same-consumer photo duplicate candidates, assigned-officer transitions, investigation notes and stale-revision rejection. Internal escalation remains in the assigned queue; jurisdiction-specific routing and supervisor transfer are pending in Node. Nothing is forwarded to an authority.
+Complaints support private receipts, idempotent submissions, same-consumer photo duplicate candidates, assigned-officer transitions, investigation notes and stale-revision rejection. Set COMPLAINT_ROUTES and COMPLAINT_ESCALATIONS to JSON objects mapping state names or "*" to active inspector emails. Without escalation configuration the case stays assigned. Nothing is forwarded to an authority.
 
 All executable checks remain synthetic demo checks. India references are draft guidance; there is no approved legal pack. Qualified review of official clauses, amendments, dates, exceptions and state coverage is still required. MSME preference grants no exemption. External identity, marketplace, live scales and production infrastructure remain blocked by their existing prerequisites.
 
 
 
 **Node PDF update** — The shared Python renderer replaces the ASCII writer. The HTTP test verified the saved analysis ID, 120 g reading, India checklist and embedded evidence images with pypdf. Revision exports use the original panels referenced by the saved snapshot. Dedicated revision and multilingual visual checks remain pending.
+
+**Current Node complaint milestone** — Verified consent checks, duplicate review, configured escalation, former officer access denial and restart recovery through Express. A 360 px headless Chromium consumer submission reached the receipt with no horizontal overflow after fixing the form checkbox value. All 12 Node tests, lint, both TypeScript checks and production build passed. Live desk mapping remains unverified. Next implement per-provision review history and effective-date gates for the India catalogue. Qualified legal approval remains blocked. No reviewed executable pack is active.
