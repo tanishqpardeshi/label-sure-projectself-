@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
     sock.close()
     base = "http://127.0.0.1:" + port
     env = dict(os.environ, PORT=port, LABELSURE_NODE_DATA=directory,
-               LABELSURE_DEMO="0", NODE_ENV="production")
+               LABELSURE_DEMO="0", LABELSURE_STORAGE="local", NODE_ENV="test")
     accounts = []
     for name in ("author", "reviewer"):
         account = dict(email=name+"@test.invalid", password=secrets.token_hex(16), role="maintainer")

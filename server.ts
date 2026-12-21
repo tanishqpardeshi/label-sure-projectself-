@@ -1,3 +1,5 @@
+import { apiGuard } from './server/security.ts'
+import { ROLES } from './server/store.ts'
 import { verifyPassword } from './server/auth.ts'
 import { prepareImage, recognizeImage } from './server/ocr.ts'
 import crypto from 'node:crypto'
@@ -43,7 +45,14 @@ const MAX_IMAGE_BYTES = Number(process.env.MAX_IMAGE_BYTES || 10485760)
 const REGION_MIN_COUNT = Math.max(3, Number(process.env.REGION_MIN_COUNT || 5))
 const PORT = Number(process.env.PORT || 3000)
 const PARTNER_QUOTA = 20
-const SESSION_MS = 12 * 3600 * 1000
+const production = process.env.NODE_ENV === 'production'
+const SESSION_MS = production ? Number(process.env.SESSION_TTL_SECONDS) * 1000 : 43200000
+function sessionKey(token: string) {
+  return production ? crypto.createHmac('sha256', process.env.SESSION_SECRET!).update(token).digest('hex') : digest(token)
+}
+function enabled(user: User) {
+  return user.active === true && ROLES.includes(user.role) && (DEMO_ENABLED || !user.email.endsWith('@demo.invalid'))
+}
 const LABELS: Record<string, string> = {
   net_quantity: 'Net quantity',
   mrp: 'MRP',
@@ -56,9 +65,9 @@ const LABELS: Record<string, string> = {
   batch: 'Batch or lot',
 }
 
-initializeStorage()
+await initializeStorage()
 bootstrap()
-persist()
+await persist()
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -66,6 +75,8 @@ const upload = multer({
 })
 
 const app = express()
+app.enable('case sensitive routing')
+if (production) app.use('/api', apiGuard(process.env.APP_ORIGIN!))
 app.use(cookieParser())
 app.use(express.json({ limit: '2mb' }))
 
@@ -73,20 +84,15 @@ app.use(express.json({ limit: '2mb' }))
 app.use((req, res, next) => {
   const end = res.end.bind(res)
   res.end = ((...args: Parameters<typeof res.end>) => {
-    if (req.path.startsWith('/api/')) {
-      try { persist() }
-      catch {
-        if (!res.headersSent) {
-          res.statusCode = 503
-          res.removeHeader('Content-Length')
-          res.setHeader('Content-Type', 'application/json')
-          return end(JSON.stringify({ detail: 'Storage unavailable. Ask the operator to restore storage before continuing.' }))
-        }
-        res.destroy()
-        return res
-      }
-    }
-    return end(...args)
+    if (!req.path.startsWith('/api/')) return end(...args)
+    void persist().then(() => end(...args), () => {
+      if (res.headersSent) return res.destroy()
+      res.statusCode = 503
+      for (const header of ['Content-Length','Content-Disposition','Set-Cookie','ETag']) res.removeHeader(header)
+      res.setHeader('Content-Type','application/json')
+      end(JSON.stringify({ detail: 'Storage unavailable. Contact the operator.' }))
+    })
+    return res
   }) as typeof res.end
   next()
 })
@@ -120,10 +126,10 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 function currentUser(req: Request): User | null {
   const raw = req.cookies?.ls_session
   if (typeof raw !== 'string' || !raw) return null
-  const session = db.sessions.get(digest(raw))
+  const session = db.sessions.get(sessionKey(raw))
   if (!session || session.expires_at <= now()) return null
   const user = db.users.get(session.user_id)
-  return user && user.active && (DEMO_ENABLED || !user.email.endsWith('@demo.invalid')) ? user : null
+  return user && enabled(user) ? user : null
 }
 
 function requireUser(req: Request, res: Response, roles?: Role[]): User | null {
@@ -141,16 +147,16 @@ function requireUser(req: Request, res: Response, roles?: Role[]): User | null {
 
 function issueSession(user: User, req: Request, res: Response) {
   const old = req.cookies?.ls_session
-  if (typeof old === 'string' && old) db.sessions.delete(digest(old))
+  if (typeof old === 'string' && old) db.sessions.delete(sessionKey(old))
   const token = crypto.randomBytes(24).toString('base64url')
   const expiresAt = new Date(Date.now() + SESSION_MS).toISOString()
-  db.sessions.set(digest(token), { id: digest(token), user_id: user.id, expires_at: expiresAt })
+  db.sessions.set(sessionKey(token), { id: sessionKey(token), user_id: user.id, expires_at: expiresAt })
   audit(user.id, 'session.login', user.id)
   res.cookie('ls_session', token, {
     maxAge: SESSION_MS,
     httpOnly: true,
     secure: process.env.COOKIE_SECURE === 'true',
-    sameSite: 'lax',
+    sameSite: production ? 'strict' : 'lax',
     path: '/',
   })
   return publicUser(user)
@@ -303,7 +309,7 @@ async function processAnalysis(a: AnalysisRow) {
   a.stage = 'Reading panels'
   a.error = ''
   db.heartbeat = now()
-  persist()
+  await persist()
 
   const results: OcrResult[] = []
   const notices: string[] = []
@@ -321,7 +327,7 @@ async function processAnalysis(a: AnalysisRow) {
       return
     }
     img.status = 'completed'
-    persist()
+    await persist()
     if (result.lines.length === 0) {
       notices.push(`No readable text on ${img.panel}. Retake in even light with the label in focus.`)
     }
@@ -492,7 +498,7 @@ function sendErr(res: Response, err: unknown) {
 
 // --- Health & capabilities ---
 app.get('/health', (_req, res) => {
-  res.json({ database: 'private atomic checkpoint (single process)', worker: 'online' })
+  res.json({ database: process.env.LABELSURE_STORAGE || 'local', worker: 'online' })
 })
 
 app.get('/api/demo', (_req, res) => {
@@ -503,7 +509,7 @@ app.post('/api/demo', (req, res) => {
   if (!DEMO_ENABLED) return res.status(404).json({ detail: 'Demo sign-in is disabled.' })
   const role = String(req.body?.role || '')
   const user = Array.from(db.users.values()).find((u) => u.role === role && u.email === `${role}@demo.invalid`)
-  if (!user) return res.status(403).json({ detail: 'This demonstration identity is unavailable.' })
+  if (!user || !enabled(user)) return res.status(403).json({ detail: 'This demonstration identity is unavailable.' })
   if (role === 'manufacturer' && typeof req.body?.msme === 'boolean') {
     setIndiaPrefs(user, { perspective: req.body.msme ? 'MSME' : 'Manufacturer' })
   }
@@ -520,7 +526,7 @@ app.post('/api/login', async (req, res) => {
   if (attempt.count >= 10) return res.status(429).json({ detail: 'Too many sign-in attempts. Try again in 15 minutes.' })
   attempt.count++
   loginAttempts.set(key, attempt)
-  const user = Array.from(db.users.values()).find(u => u.email === email && u.active)
+  const user = Array.from(db.users.values()).find(u => u.email === email && enabled(u))
   try {
     if (!user || !await verifyPassword(String(req.body?.password || ''), user.password_hash)) {
       return res.status(401).json({ detail: 'Email or password is incorrect.' })
@@ -533,10 +539,10 @@ app.post('/api/login', async (req, res) => {
 app.post('/api/logout', (req, res) => {
   const raw = req.cookies?.ls_session
   if (typeof raw === 'string' && raw) {
-    const sess = db.sessions.get(digest(raw))
-    if (sess) { audit(sess.user_id, 'session.logout', sess.user_id); db.sessions.delete(digest(raw)) }
+    const sess = db.sessions.get(sessionKey(raw))
+    if (sess) { audit(sess.user_id, 'session.logout', sess.user_id); db.sessions.delete(sessionKey(raw)) }
   }
-  res.clearCookie('ls_session', { httpOnly: true, sameSite: 'lax', path: '/' })
+  res.clearCookie('ls_session', { secure: process.env.COOKIE_SECURE === 'true', httpOnly: true, sameSite: production ? 'strict' : 'lax', path: '/' })
   res.json({ ok: true })
 })
 
@@ -571,7 +577,7 @@ app.get('/api/readiness', (req, res) => {
     items: [
       { name: 'Worker', status: 'online', details: 'Asynchronous local OCR; interrupted scans become retryable failures on restart.' },
       { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
-      { name: 'Private storage', status: 'Local checkpoint', details: 'Private atomic checkpoints, single process only. PostgreSQL/MinIO are not connected to this Node runtime.' },
+      { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: 'Single writer checkpoint storage.' },
       { name: 'OCR engine', status: 'Local Tesseract', details: 'Uploads use the shared Python decoder, English/Hindi models and real OCR; failures are reported on the inspection.' },
       { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },
       { name: 'Marketplace', status: 'Sandbox', details: 'No authorised live partner configured.' },
@@ -1135,7 +1141,7 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
       }
       children.push(entry)
       batchRec.data.rows = children
-      persist()
+      await persist()
     }
     batchRec.data.rows = children
     audit(user.id, 'batch.create', batchId)
@@ -1260,7 +1266,10 @@ app.post('/api/v1/:mode', upload.array('images', 6), async (req, res) => {
     return res.status(401).json({ detail: 'A valid partner sandbox token is required.' })
   }
   if (!(rec.data.scopes as string[]).includes(scope)) return res.status(403).json({ detail: `Token lacks ${scope} scope.` })
-  const user = db.users.get(rec.owner_id)!
+  const user = db.users.get(rec.owner_id)
+  if (!user || !enabled(user) || !['manufacturer','inspector'].includes(user.role) ||
+      typeof rec.data.expires !== 'string' || rec.data.expires < now().slice(0,10))
+    return res.status(403).json({ detail: 'Partner access denied.' })
   try {
     const listing = JSON.parse(String(req.body?.listing || '{}'))
     const a = createAnalysis(user, String(listing.name || 'Partner submission'), {
@@ -1534,7 +1543,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
     }
     db.records.set(id, rec)
     db.uniqueRecords.set(key, id)
-    persist()
+    await persist()
     await processAnalysis(a)
     notify(officer.id, 'assignment', 'A private complaint is ready for triage.', `complaint:${id}`, a.id)
     res.status(201).json(complaintDto(rec, a, user))
@@ -1587,7 +1596,8 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 // --- Serve frontend (Vite middleware in dev, static dist in prod) ---
 const distDir = path.resolve('frontend/dist')
-const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distDir, 'index.html'))
+const isProd = production || process.env.NODE_ENV === 'test'
+if (production && !fs.existsSync(path.join(distDir, 'index.html'))) throw Error('Build frontend before production startup')
 
 if (isProd) {
   app.use(express.static(distDir))

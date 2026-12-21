@@ -10,7 +10,7 @@ import test from 'node:test'
 test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 60000 }, async () => {
   fs.mkdirSync('.local', { recursive: true })
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
-  const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', NODE_ENV: 'production' }
+  const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', LABELSURE_STORAGE: 'local', NODE_ENV: 'test' }
   const password = 'synthetic-test-password-only'
   for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })

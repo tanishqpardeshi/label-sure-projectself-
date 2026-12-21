@@ -1,4 +1,6 @@
+import { validateEnvironment } from './security.ts'
 import crypto from 'node:crypto'
+import { connectRemote } from './remote.ts'
 import path from 'node:path'
 import { openCheckpoint } from './persistence.ts'
 import { demoPack, validatePack } from './engine.ts'
@@ -135,11 +137,13 @@ export const db = {
   heartbeat: now(),
 }
 
-let checkpoint: ReturnType<typeof openCheckpoint> | undefined
+let checkpoint: ReturnType<typeof openCheckpoint> | Awaited<ReturnType<typeof connectRemote>> | undefined
 let storageFailed = false
-export function initializeStorage() {
-  checkpoint = openCheckpoint(path.resolve(process.env.LABELSURE_NODE_DATA || '.local/node'))
-  const stored = checkpoint.read() as { format?: number; data?: typeof db } | null
+export function closeStorage() { return checkpoint?.close() }
+export async function initializeStorage() {
+  validateEnvironment(process.env)
+  checkpoint = process.env.LABELSURE_STORAGE === 'postgres-s3' ? await connectRemote(process.env) : openCheckpoint(path.resolve(process.env.LABELSURE_NODE_DATA || '.local/node'))
+  const stored = await checkpoint.read() as { format?: number; data?: typeof db } | null
   if (stored) {
     if (stored.format !== 1 || !stored.data) throw new Error('Unsupported Node checkpoint format. Preserve the file for operator recovery.')
     for (const [key, value] of Object.entries(db)) {
@@ -155,10 +159,10 @@ export function initializeStorage() {
     }
   }
 }
-export function persist() {
+export async function persist() {
   if (!checkpoint) return
   if (storageFailed) throw new Error('Storage unavailable. Restart after operator recovery.')
-  try { checkpoint.write({ format: 1, data: db }) }
+  try { await checkpoint.write({ format: 1, data: db }) }
   catch (error) { storageFailed = true; throw error }
 }
 
