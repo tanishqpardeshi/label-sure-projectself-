@@ -237,6 +237,7 @@ export function guide(context: Record<string, unknown>, fields?: FieldItem[]) {
       action,
       status,
       reason,
+      field_keys: keys,
       region_ids: refs,
       focus,
     }

@@ -1,9 +1,9 @@
 import {IndiaReport} from './India'
 import { useEffect, useRef, useState } from 'react'
 import {
-  AlertCircle, ArrowLeft, ArrowRight, BookOpen, Calendar, ChevronDown, CircleCheck,
-  CircleHelp, CircleX, Download, FileJson, Flag, Focus, ImageOff, IndianRupee, Info,
-  Minus, Package, Plus, RotateCcw, Scale, ScanLine, ShieldAlert, Soup, TriangleAlert
+  AlertCircle, ArrowLeft, ArrowRight, BookOpen, ChevronDown, CircleCheck,
+  CircleHelp, CircleX, Download, FileJson, Flag, Focus, ImageOff, Info,
+  Minus, Plus, RotateCcw, Scale, ScanLine, ShieldAlert, Soup, TriangleAlert
 } from 'lucide-react'
 import { DISCLAIMER, DEMO, type Analysis, type User, type go, type Field, type Region } from './api'
 import { ReviewPanel } from './Review'
@@ -23,6 +23,7 @@ type Check = {
 export type Snapshot = {
   id: string; name: string; created_at: string; completed_at: string; version: number; mode: string
   context: { category: string; origin: string; jurisdiction: string; date: string; exception: string; region: string }
+  india?: Array<{id:string; framework:string; clause:string; status:string; url:string; region_ids:string[]; field_keys?:string[]}>
   pack: { threshold: number; rules: Array<{ id: string; threshold: number | null; inputs: string[] }> }
   images: Array<{ id: string; panel: string; filename: string }>
   fields: Field[]; regions: Region[]; codes: Code[]; engines: string[]; notices: string[]
@@ -76,7 +77,7 @@ function actionSummary(report: Snapshot, needsReviewFlag: boolean): string {
 function EvidenceCrop({ region, panelName, onClick }: { region: Region; panelName: string; onClick: () => void }) {
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
   const [failed, setFailed] = useState(false)
-  if (failed) return null
+  if (failed) return <span role="status">Evidence image unavailable</span>
 
   const [bx, by, bw, bh] = region.box
   const padX = Math.max(0.04, bw * 0.14)
@@ -133,172 +134,38 @@ function EvidenceCrop({ region, panelName, onClick }: { region: Region; panelNam
   </button>
 }
 
-type FindingItem = {
-  id: string
-  title: string
-  outcome: Result
-  value: string
-  message: string
-  region?: Region
-  panelName?: string
-}
-
-function buildGroupedFindings(report: Snapshot): Array<{
-  key: string
-  title: string
-  Icon: typeof Package
-  items: FindingItem[]
-}> {
-  const panelById = new Map(report.images.map(i => [i.id, i.panel]))
-  const regionById = new Map(report.regions.map(r => [r.id, r]))
-  const fieldsByKey = new Map<string, Field[]>()
-  for (const f of report.fields) fieldsByKey.set(f.key, [...(fieldsByKey.get(f.key) ?? []), f])
-  const checkById = new Map(report.checks.map(c => [c.id, c]))
-
-  function regionFor(ids: string[]): { region?: Region; panelName?: string } {
-    for (const id of ids) {
-      const r = regionById.get(id)
-      if (r) return { region: r, panelName: panelById.get(r.image_id) ?? 'Panel' }
-    }
-    return {}
-  }
-
-  function fieldFinding(key: string, label: string, missingMsg: string): FindingItem {
-    const list = fieldsByKey.get(key) ?? []
-    if (!list.length) {
-      return { id: 'f-' + key, title: label, outcome: 'Unverified', value: missingMsg, message: 'Retake a closer photo of this declaration in even light.' }
-    }
-    const primary = list[0]
-    const ev = regionFor(primary.region_ids)
-    const hasConflict = list.length > 1 || list.some(f => !!f.issue)
-    return {
-      id: 'f-' + key,
-      title: label,
-      outcome: hasConflict ? 'Warning' : 'Unverified',
-      value: list.length > 1 ? `${list.length} readings found` : fieldValue(primary),
-      message: primary.issue || (list.length > 1 ? 'Multiple values were detected across panels. Verify the correct one.' : `Read from label (${primary.source === 'reviewer' ? 'reviewer correction' : 'OCR'}).`),
-      ...ev
-    }
-  }
-
-  function checkFinding(check: Check, fallbackLabel: string): FindingItem {
-    const firstInput = check.inputs[0]
-    const ev = regionFor(check.region_ids.length ? check.region_ids : firstInput?.region_ids ?? [])
-    const value = check.outcome === 'Unverified' && !check.inputs.length
-      ? `${fallbackLabel} could not be read`
-      : check.inputs.length
-        ? check.inputs.map(fieldValue).join(' · ')
-        : check.outcome === 'Pass' ? 'Verified in demo check' : 'Needs closer photo'
-    return {
-      id: 'c-' + check.id,
-      title: check.title,
-      outcome: check.outcome,
-      value,
-      message: check.reason,
-      ...ev
-    }
-  }
-
-  // Group 1: Product details
-  const productItems: FindingItem[] = []
-  const productKeys: Array<[string, string, string]> = [
-    ['product_name', 'Product name', 'Product name could not be read'],
-    ['manufacturer', 'Manufacturer / packer', 'Manufacturer could not be read'],
-    ['batch', 'Batch or lot', 'Batch number could not be read'],
-    ['fssai', 'FSSAI licence', 'Licence number could not be read'],
-    ['ingredients', 'Ingredients', 'Ingredients list could not be read'],
-    ['consumer_contact', 'Consumer contact', 'Contact details could not be read'],
-  ]
-  for (const [key, label, missingMsg] of productKeys) {
-    if (fieldsByKey.has(key) || key === 'product_name' || key === 'manufacturer') {
-      productItems.push(fieldFinding(key, label, missingMsg))
-    }
-  }
-
-  // Group 2: Price & quantity
-  const priceQtyItems: FindingItem[] = []
-  const qtyCheck = checkById.get('DEMO-QTY')
-  priceQtyItems.push(qtyCheck ? checkFinding(qtyCheck, 'Net quantity') : fieldFinding('net_quantity', 'Net quantity', 'Net quantity could not be read'))
-  const mrpCheck = checkById.get('DEMO-MRP')
-  priceQtyItems.push(mrpCheck ? checkFinding(mrpCheck, 'MRP') : fieldFinding('mrp', 'MRP', 'MRP could not be read'))
-  if (fieldsByKey.has('unit_price')) {
-    priceQtyItems.push(fieldFinding('unit_price', 'Unit sale price', 'Unit price could not be read'))
-  }
-
-  // Group 3: Dates
-  const dateItems: FindingItem[] = []
-  const dateCheck = checkById.get('DEMO-DATE')
-  if (dateCheck) {
-    dateItems.push(checkFinding(dateCheck, 'Dates'))
-  }
-  const dateKeys: Array<[string, string, string]> = [
-    ['manufacture_date', 'Manufacture date', 'Manufacture date could not be read'],
-    ['packing_date', 'Packing date', 'Packing date could not be read'],
-    ['best_before', 'Best before', 'Best before date could not be read'],
-    ['use_by', 'Use by', 'Use by date could not be read'],
-    ['import_date', 'Import date', 'Import date could not be read'],
-  ]
-  let anyDateField = false
-  for (const [key, label, missingMsg] of dateKeys) {
-    if (fieldsByKey.has(key)) {
-      anyDateField = true
-      dateItems.push(fieldFinding(key, label, missingMsg))
-    }
-  }
-  if (!dateCheck && !anyDateField) {
-    dateItems.push(fieldFinding('manufacture_date', 'Dates', 'Dates could not be read'))
-  }
-
-  return [
-    { key: 'product', title: 'Product details', Icon: Package, items: productItems },
-    { key: 'price', title: 'Price & quantity', Icon: IndianRupee, items: priceQtyItems },
-    { key: 'dates', title: 'Dates', Icon: Calendar, items: dateItems },
-  ]
-}
-
-function GroupedFindings({ report, editable, show }: { report: Snapshot; editable: boolean; show: Show }) {
-  const groups = buildGroupedFindings(report)
-  return <section aria-label="Grouped findings" className="rv-groups">
-    {groups.map(({ key, title, Icon, items }) => {
-      const attentionCount = items.filter(i => i.outcome === 'Fail' || i.outcome === 'Warning').length
-      const unverifiedCount = items.filter(i => i.outcome === 'Unverified').length
-      return <article className="card rv-group-card" key={key}>
-        <div className="rv-group-head">
-          <h2 className="rv-group-title"><Icon size={18}/>{title}</h2>
-          <span className="rv-meta">
-            {attentionCount > 0
-              ? `${attentionCount} need attention`
-              : unverifiedCount === items.length
-                ? 'Unverified readings'
-                : `${items.length} items`}
-          </span>
-        </div>
-        <div>
-          {items.map(item => <div className={`rv-finding${item.region ? '' : ' no-crop'}`} key={item.id}>
-            <div className="rv-finding-main">
-              <div className="rv-finding-top">
-                <strong>{item.title}</strong>
-                <Outcome value={item.outcome}/>
-              </div>
-              <div className="rv-finding-value">{item.value}</div>
-              <p className="rv-finding-msg">{item.message}</p>
-              <div className="rv-finding-actions">
-                {item.region && <button type="button" className="rv-link" onClick={() => show(item.region!)}>
-                  <Focus size={15}/> View evidence
-                </button>}
-                {editable && (item.outcome === 'Unverified' || item.outcome === 'Fail' || item.outcome === 'Warning') && (
-                  <a className="rv-link" href={`#new/${encodeURIComponent(report.id)}`}>
-                    <RotateCcw size={14}/> Retake photo
-                  </a>
-                )}
-              </div>
-            </div>
-            {item.region && <EvidenceCrop
-              region={item.region}
-              panelName={item.panelName || 'Panel'}
-              onClick={() => show(item.region!)}
-            />}
-          </div>)}
+function Gallery({report, show}: {report: Snapshot; show: Show}) {
+  return <section aria-label="Evidence gallery" className="rv-ladder">
+    <h2>Evidence gallery</h2>
+    {!report.checks.length && <p>No applicable checks. Review the exclusions below.</p>}
+    {report.checks.map(c => {
+      const rule = report.pack.rules.find(r => r.id === c.id)
+      const threshold = c.threshold ?? rule?.threshold ?? report.pack.threshold
+      const regions = report.regions.filter(r => c.region_ids.includes(r.id))
+      const references = report.india?.filter(ref=>ref.status!=='Excluded' &&
+        (ref.field_keys?.some(key=>rule?.inputs.includes(key)) ?? ref.region_ids.some(id=>c.region_ids.includes(id))))
+      return <article key={c.id} className="card rv-ladder">
+        <div className="rv-spread"><h3>{c.title}</h3><Outcome value={c.outcome}/></div>
+        <p className="rv-meta">{c.id} · DEMO v{report.version} · {c.source} · {c.clause} · No verified legal citation</p>
+        <div className={'rv-finding' + (regions.length ? '' : ' no-crop')}>
+          <div className="rv-ladder">
+            <dl className="rv-dl">
+              <dt>Extracted</dt><dd>
+                {c.inputs.map((f,i)=><p key={i}>{f.label} · {fieldValue(f)} · {f.source==='reviewer' ? 'Inspector override' : 'Confidence '+confidence(f.confidence)+' / minimum '+threshold}</p>)}
+                {rule?.inputs.filter(k=>!c.inputs.some(f=>f.key===k)).map(k=><p key={k}>{k.replaceAll('_',' ')} · No reading · minimum {threshold}</p>)}
+              </dd>
+              <dt>Expected</dt><dd>{c.condition}</dd>
+              <dt>Why</dt><dd>{c.reason}</dd>
+              <dt>Next step</dt><dd>{c.correction}</dd>
+              {!!references?.length && <><dt>Draft references</dt><dd>
+                {references.map(ref=><p key={ref.id}><a target="_blank" rel="noopener noreferrer" href={ref.url}>{ref.framework} · {ref.clause}</a> · {ref.status}</p>)}
+              </dd></>}
+            </dl>
+            {!regions.length && <span className="rv-meta"><ImageOff size={14}/> No linked region</span>}
+          </div>
+          {!!regions.length && <div className="rv-ladder">
+            {regions.map(r=><EvidenceCrop key={r.id} region={r} panelName={report.images.find(i=>i.id===r.image_id)?.panel || 'Panel'} onClick={()=>show(r)}/>)}
+          </div>}
         </div>
       </article>
     })}
@@ -401,7 +268,7 @@ function Candidate({ field, report, show }: { field: Field; report: Snapshot; sh
 
 function Checks({ report, show }: { report: Snapshot; show: Show }) {
   const [filter, setFilter] = useState(false)
-  const visible = report.checks.filter(c => !filter || c.outcome === 'Unverified' || c.outcome === 'Warning')
+  const visible = report.checks.filter(c => !filter || c.outcome !== 'Pass')
   return <div className="rv-ladder">
     <div className="rv-spread">
       <h2>All checkpoints</h2>
@@ -644,7 +511,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
     </section>
 
     {/* Grouped findings with image crop previews beside (desktop) / below (mobile) */}
-    <GroupedFindings report={report} editable={editable} show={show}/>
+    <Gallery report={report} show={show}/>
 
     {/* Full interactive panel viewer & detailed inspection tabs */}
     <div className="rv-layout" ref={viewer}>
@@ -664,7 +531,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
     </div>
 
     {/* Visually separate draft regulatory guidance */}
-    {(report as any).india && <aside className="rv-draft-guidance" aria-label="Draft regulatory guidance">
+    {report.india && <aside className="rv-draft-guidance" aria-label="Draft regulatory guidance">
       <div className="rv-draft-guidance-head">
         <span className="rv-line"><strong><BookOpen size={16} style={{verticalAlign:'-3px',marginRight:6}}/>Draft regulatory guidance</strong></span>
         <span className="rv-meta">Reference only — separate from screening checks above</span>

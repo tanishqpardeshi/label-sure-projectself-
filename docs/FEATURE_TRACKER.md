@@ -64,3 +64,9 @@ Only schema setup takes a transaction-scoped advisory lock. Startup creates labe
 Implemented and tested locally (18 Node tests, both TypeScript checks, lint and build). PostgreSQL uses a revision column and conditional insert/update. Stop legacy writers before upgrade. Each process serializes remote requests and reloads the full checkpoint and images. Mutations commit at response time, with no intermediate remote OCR checkpoints. A stale write returns 409. Reload before retrying. Local storage retains its exclusive writer. Live multi-process PostgreSQL/S3 recovery, throughput and orphan cleanup remain unverified.
 
 Verified OCR attempt limits, batch membership, analytics filters and suppression, barcode checks and simulator validation. Provider interfaces only in server/integrations.ts. ENABLE_LEGAL_PACKS, ENABLE_PRODUCT_LOOKUP, ENABLE_MARKETPLACE, ENABLE_NUTRITION_SCORE and ENABLE_SCALE default off. Setting 1 without an implementation reports unconfigured. Live use still requires approved legal packs and nutrition rubric, provider access and calibrated hardware.
+
+## Evidence, governance and recovery
+
+- Implemented in Express and the browser. Findings show annotated crops, confidence cutoffs, draft references and corrective steps. Inspectors review evidence-backed overrides as pinned revisions and can confirm or dismiss flags. Demo publication requires a current digest, passing fixtures and a reviewer note.
+- Administrator routes #audit, #users and #privacy cover read-only filtering, account lifecycle, session revocation, expiry review and confirmed scan-family deletion. Expiry is manual. SQL retains a retry list for unconfirmed object cleanup.
+- Verified locally through Node and Chromium. Missing rules, unreadable panels and failed extraction do not complete a report. Repeated request IDs reuse the saved scan. Live storage deletion, retention policy review and qualified legal approval remain pending.

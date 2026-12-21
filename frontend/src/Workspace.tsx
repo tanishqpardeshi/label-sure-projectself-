@@ -36,9 +36,10 @@ export default function Workspace({user}:{user:User}){
   if(filter)params.set(filter==='review'?'review':'status',filter==='review'?'true':filter)
   const {data,error,refresh}=useData<{items:Analysis[],total:number}>('/analyses?'+params,5000)
   const {data:reviewData}=useData<{items:Analysis[],total:number}>(user.role==='inspector'?'/analyses?status=completed&review=true&limit=1':'',15000)
+  const [sampleId]=useState(()=>crypto.randomUUID())
   async function sample(){
     setBusy(true);setFailure('')
-    try{go('analysis',(await post<Analysis>('/sample')).id)}
+    try{go('analysis',(await post<Analysis>('/sample',{request_id:sampleId})).id)}
     catch(e){setFailure((e as Error).message)}
     finally{setBusy(false)}
   }
@@ -169,9 +170,10 @@ export function Detail({id,user}:{id:string;user:User}){
       {issue}
       {a.status==='failed'
         ? <><div className="error" role="alert">{a.error||'Processing interrupted. Please retry.'}</div>
-          {a.kind!=='complaint' && <div className="row">
+          {!!a.raw_ocr?.length && <details><summary>Raw OCR · unverified</summary><p style={{whiteSpace:'pre-wrap'}}>{a.raw_ocr.join('\n')}</p></details>}
+          {a.owner_id===user.id && <div className="row">
             <button disabled={busy} onClick={retry} className="btn primary"><RefreshCw/> Retry processing</button>
-            <a href="#new" className="btn">Retake photos</a>
+            {a.kind!=='complaint'&&<a href="#new" className="btn">Retake photos</a>}
           </div>}</>
         : a.status!=='cancelled' && <p className="muted">You can leave this page and reopen this scan from your workspace.</p>}
     </article>

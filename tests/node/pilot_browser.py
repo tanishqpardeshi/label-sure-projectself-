@@ -82,6 +82,11 @@ def exercise(browser, base):
     assert "#analysis/" in page.url
     assert page.request.get(base + "/api/me").json()["role"] == "msme"
     page.reload()
+    gallery = page.get_by_role("region", name="Evidence gallery")
+    expect(gallery).to_contain_text("minimum")
+    expect(gallery).to_contain_text("Expected")
+    expect(gallery).to_contain_text("Next step")
+    gallery.locator(".rv-crop").first.click()
     page.locator(".rv-box").first.wait_for()
     page.locator(".rv-viewer").evaluate("el => el.scrollIntoView()")
     page.locator('.rv-box[title="Sunfield"]').first.click()
@@ -104,9 +109,71 @@ def exercise(browser, base):
       return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))
     }""")
     maker = browser.new_page()
+    maker.set_default_timeout(7000)
     login = maker.request.post(base+"/api/demo", headers={"X-LabelSure": "1"}, data={"role": "manufacturer"})
     assert login.json()["name"] == "Aarav Mehta"
     assert maker.request.get(base+"/api/analyses/"+report["id"]).status == 404
+
+    # Disconnect after the server saves the draft, before the browser gets its ID.
+    maker.goto(base+"/#new")
+    maker.get_by_label("Upload package photos").set_input_files("samples/front.png")
+    draft_ids = []
+
+    def lose_reply(route):
+        response = route.fetch()
+        draft_ids.append(response.json()["id"])
+        route.abort()
+
+    maker.route("**/api/analyses", lose_reply, times=1)
+    scan = maker.get_by_role("button", name="Scan label", exact=True)
+    scan.click()
+    maker.get_by_text("Connection lost.", exact=False).wait_for()
+    scan.click()
+    maker.locator(".rv-hero-card").wait_for(timeout=15000)
+    assert maker.url.endswith("#analysis/"+draft_ids[0])
+    assert maker.request.get(base+"/api/analyses").json()["total"] == 1
+
+    inspector = browser.new_page()
+    inspector.set_default_timeout(9000)
+    headers = {"X-LabelSure":"1"}
+    officer = inspector.request.post(base+"/api/demo", headers=headers, data={"role":"inspector"}).json()
+    assert page.request.post(base+"/api/analyses/"+report["id"]+"/assign", headers=headers,
+                             data={"inspector_id": officer["id"]}).ok
+    inspector.goto(page.url)
+    inspector.get_by_role("button", name="Review", exact=True).click()
+    inspector.get_by_label("Proposed action").select_option("net_quantity")
+    inspector.get_by_label("Corrected value").fill("125")
+    inspector.get_by_label("Reason for correction").fill("Read the label")
+    inspector.get_by_text("Propose correction", exact=True).click()
+    inspector.get_by_label("Review decision").select_option("accept")
+    inspector.get_by_label("Decision reason").fill("Checked image")
+    inspector.get_by_text("Accept and re-evaluate").click()
+    inspector.get_by_text("View revised report").click()
+    inspector.get_by_text("Checked image", exact=False).first.wait_for()
+    assert inspector.url != page.url
+
+    admin = browser.new_page()
+    admin.set_default_timeout(7000)
+    admin.request.post(base+"/api/demo", headers={"X-LabelSure": "1"}, data={"role": "maintainer"})
+    admin.goto(base+"/#rules")
+    admin.get_by_text("New draft", exact=True).click()
+    admin.get_by_label("Default minimum OCR confidence").fill("0.93")
+    expect(admin.locator("ins").first).to_contain_text("0.93")
+    admin.get_by_text("Validate & test", exact=True).click()
+    admin.get_by_text("Save draft", exact=True).click()
+    admin.get_by_label("Approval note").fill("Checked fixtures")
+    admin.get_by_label("I reviewed the changes").check()
+    admin.get_by_text("Publish v2", exact=True).click()
+    admin.get_by_text("Checked fixtures", exact=True).wait_for()
+    admin.goto(base+"/#audit")
+    admin.get_by_role("searchbox").fill("rules.publish")
+    expect(admin.locator("ol li")).to_have_count(1)
+    admin.goto(base+"/#users")
+    admin.get_by_text("Provision account", exact=True).wait_for()
+    admin.goto(base+"/#privacy")
+    admin.get_by_label("Days from creation").fill("30")
+    admin.get_by_text("Save window", exact=True).click()
+    admin.get_by_text("Retention window saved.").wait_for()
 
 
 with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:

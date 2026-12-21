@@ -158,6 +158,7 @@ function CropControls({shot,patch}:{shot:Shot;patch:(values:Partial<Shot>)=>void
 }
 
 export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:string}){
+  const [request_id]=useState(()=>crypto.randomUUID())
   const [draft,setDraft]=useState(initial)
   const {data:parent,error:parentError}=useData<Analysis>(parentId?'/analyses/'+parentId:'')
   const context=draft?.context||parent?.context
@@ -253,14 +254,17 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
       if(!current){
         const {name,...details}=Object.fromEntries(form)
         delete details.screen
-        current=await post<Analysis>(parentId?'/analyses/'+parentId+'/rescan':'/analyses',parentId?{}:{name,context:{...details,jurisdiction:'IN'}})
+        current=await post<Analysis>(parentId?'/analyses/'+parentId+'/rescan':'/analyses',parentId?{request_id}:{request_id,name,context:{...details,jurisdiction:'IN'}})
+        if(current.status!=='draft'){go('analysis',current.id);return}
         setDraft(current)
+        // Keep the saved ID on reload without navigating away from pending local files.
+        history.replaceState(null,'','#analysis/'+current.id)
       }
       const endpoint='/analyses/'+current.id
       for(const shot of shots){
         setBusy('Uploading '+shot.file.name+'…')
         const data=new FormData()
-        data.set('file',shot.file);data.set('panel',shot.panel);data.set('rotation',String(shot.rotation))
+        data.set('request_id',shot.url.split('/').pop()!);data.set('file',shot.file);data.set('panel',shot.panel);data.set('rotation',String(shot.rotation))
         if(shot.crop){
           const [l,t,r,b]=shot.crop
           data.set('crop',JSON.stringify([l/100,t/100,(100-l-r)/100,(100-t-b)/100]))
@@ -271,13 +275,13 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
       }
       if(!save){setBusy('Scanning label…');await post(endpoint+'/submit',{mode:'demo'})}
       if(save)go('workspace')
-      else if(initial)window.location.reload()
+      else if(initial || location.hash==='#analysis/'+current.id)window.location.reload()
       else go('analysis',current.id)
     }catch(e){
       setError((e as Error).message)
       if(current){
         const saved=await api<Analysis>('/analyses/'+current.id).catch(()=>null)
-        if(saved&&saved.status!=='draft'){if(initial)window.location.reload();else go('analysis',saved.id)}
+        if(saved&&saved.status!=='draft'){if(initial || location.hash==='#analysis/'+saved.id)window.location.reload();else go('analysis',saved.id)}
         else if(saved){
           const received=saved.images.length-current.images.length
           if(received>0)setShots(local=>local.slice(received))

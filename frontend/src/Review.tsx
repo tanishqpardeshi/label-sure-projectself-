@@ -8,7 +8,7 @@ import './review.css'
 type Props = { user: User; go: typeof go }
 type Item = {
   id: string; actor: string; created_at: string; note: string; field_key: string; value: string
-  unit: string; region_ids: string[]; status: 'open' | 'accepted' | 'rejected' | 'resolved'
+  unit: string; region_ids: string[]; status: 'open' | 'accepted' | 'rejected' | 'resolved' | 'confirmed' | 'dismissed'
   decision: string; revision_id: string | null; reviewer: string; decided_at: string
 }
 type PanelProps = Props & {
@@ -97,7 +97,7 @@ function Proposal({ report, refresh, selected, show }: PanelProps) {
     finally { setPending(false) }
   }
   return <form className="card rv-ladder" onSubmit={submit}>
-    <h3>Flag a reading</h3>
+    <h3>Flag a reading or propose an override</h3>
     <label>Proposed action
       <select value={key} onChange={e=>{
         const next = e.target.value
@@ -147,11 +147,11 @@ function Proposal({ report, refresh, selected, show }: PanelProps) {
 }
 
 function FlagCard({ item, user, report, refresh, go, show }: PanelProps & { item: Item }) {
-  const [decision,setDecision] = useState(item.field_key ? '' : 'resolve')
+  const [decision,setDecision] = useState('')
   const [reason,setReason] = useState('')
   const [error,setError] = useState('')
   const [pending,setPending] = useState(false)
-  const Status = item.status==='open' ? Clock : item.status==='rejected' ? CircleX : CircleCheck
+  const Status = item.status==='open' ? Clock : ['rejected','dismissed'].includes(item.status) ? CircleX : CircleCheck
   async function decide(e: FormEvent) {
     e.preventDefault()
     setPending(true); setError('')
@@ -175,16 +175,16 @@ function FlagCard({ item, user, report, refresh, go, show }: PanelProps & { item
     {report.regions.filter(r=>item.region_ids.includes(r.id)).map(r=>
       <button key={r.id} className="rv-link" onClick={()=>show(r)}><Focus size={15}/>Show evidence · {r.text}</button>)}
     {item.status==='open' && user.role==='inspector' && <form className="rv-ladder rv-separate" onSubmit={decide}>
-      {!!item.field_key && <label>Review decision
+      <label>Review decision
         <select required value={decision} onChange={e=>setDecision(e.target.value)}>
           <option value="">Choose a decision</option>
-          <option value="accept">Accept and create a revision</option>
-          <option value="reject">Reject proposal</option>
+          {item.field_key ? <><option value="accept">Accept and create a revision</option>
+          <option value="reject">Reject proposal</option></> : <><option value="confirm">Confirm flag</option><option value="dismiss">Dismiss flag</option></>}
         </select>
-      </label>}
+      </label>
       <label>Decision reason<textarea required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <div><button className="btn" disabled={!decision || !reason.trim() || pending}><CheckCheck size={15}/>
-        {pending ? 'Saving…' : decision==='accept' ? 'Accept and re-evaluate' : decision==='resolve' ? 'Resolve flag' : 'Record decision'}
+        {pending ? 'Saving…' : decision==='accept' ? 'Accept and re-evaluate' : 'Record decision'}
       </button></div>
       {error && <p role="alert" className="error">{error}</p>}
     </form>}

@@ -1,3 +1,4 @@
+import {deserialize,serialize} from 'node:v8'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,8 +24,8 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
   const base = `http://127.0.0.1:${port}`
   let server: ChildProcess | undefined
   let logs = ''
-  async function start(extra: Record<string, string> = {}) {
-    server = spawn(process.execPath, ['server.ts'], { env: { ...env, PORT: String(port), ...extra }, stdio: ['ignore', 'pipe', 'pipe'] })
+  async function start(extra: Record<string, string> = {}, cwd=process.cwd()) {
+    server = spawn(process.execPath, [path.resolve('server.ts')], { cwd, env: { ...env, PORT: String(port), ...extra }, stdio: ['ignore', 'pipe', 'pipe'] })
     server.stdout!.on('data', chunk => { logs += chunk })
     server.stderr!.on('data', chunk => { logs += chunk })
     for (let n = 0; n < 100; n++) {
@@ -78,20 +79,29 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     }
     assert.equal((await request('/api/analyses')).status, 401)
 
-    const draft = await request('/api/analyses', maker, { name: 'Real blank upload', context: { mode: 'demo' } }).then(r => r.json())
+    const intake = { name: 'Real blank upload', context: { mode: 'demo' }, request_id:'resume-test' }
+    const draft = await request('/api/analyses', maker, intake).then(r => r.json())
+    assert.equal((await request('/api/analyses',maker,intake).then(r=>r.json())).id,draft.id)
+    for (const bytes of [Buffer.from('unsupported'),Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(10485762)]) {
+      const invalid=new FormData()
+      invalid.append('file',new Blob([bytes]),'front.png')
+      assert.equal((await request('/api/analyses/'+draft.id+'/images',maker,invalid)).status,422)
+    }
     const image = new FormData()
     image.append('file', new Blob([fs.readFileSync('samples/blank.png')]), 'front.png')
+    image.append('request_id','upload-1')
     const upload = await request(`/api/analyses/${draft.id}/images`, maker, image)
     assert.equal(upload.status, 200, await upload.clone().text())
     const uploaded = await upload.json()
+    assert.equal((await request('/api/analyses/'+draft.id+'/images',maker,image).then(r=>r.json())).id,uploaded.id)
     const submit = await request(`/api/analyses/${draft.id}/submit`, maker, {})
     assert.equal(submit.status, 200)
     const blank = await submit.json()
-    assert.equal(blank.status, 'completed')
-    const report = await request(`/api/analyses/${draft.id}/report.json`, maker).then(r => r.json())
-    assert.equal(report.regions.length, 0)
-    assert.ok(report.engines.every((engine: string) => /tesseract/i.test(engine)))
-    assert.notEqual(report.outcome, 'Pass')
+    assert.equal(blank.status,'failed')
+    assert.equal(blank.snapshot,null)
+    assert.match(blank.stage,/No readable text/)
+    assert.deepEqual(blank.transitions.map((t:{status:string})=>t.status),['queued','processing','failed'])
+    assert.equal((await request('/api/analyses/'+draft.id+'/report.json',maker)).status,409)
     for (const cookie of [other, admin, consumer]) {
       assert.equal((await request(`/api/analyses/${draft.id}`, cookie)).status, 404)
       assert.equal((await request(`/api/images/${uploaded.id}`, cookie)).status, 404)
@@ -117,7 +127,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
       assert.equal((await request(url, reviewer, decision)).status, 200)
       assert.equal((await request(url, reviewer, decision)).status, 409)
     }
-    assert.deepEqual((await request('/api/analyses/'+draft.id+'/report.json', maker).then(r=>r.json())).context.reference_notes, [])
+    assert.deepEqual((await request('/api/analyses/'+draft.id, maker).then(r=>r.json())).context.reference_notes, [])
     const sample = await request('/api/sample', maker, {}).then(r => r.json())
     assert.equal(sample.status, 'completed')
     const sampleReport = await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json())
@@ -152,10 +162,63 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.ok(contents.text.includes('India reference checklist'))
     assert.ok(contents.images > 0)
 
+    assert.deepEqual(sample.transitions.map((t:{status:string})=>t.status),['queued','processing','completed'])
+    for (const path of ['users','audit','privacy','rules'])
+      assert.equal((await request('/api/'+path,maker)).status,403)
+    const createdUser=await request('/api/users',admin,{name:'Operator',email:'new@test.invalid',password,role:'consumer'}).then(r=>r.json())
+    assert.ok(createdUser.id && !createdUser.password_hash)
+    const accountUrl='/api/users/'+createdUser.id
+    const session=await login(createdUser.email)
+    assert.equal((await request(accountUrl,admin,{role:'msme'},'PATCH')).status,200)
+    assert.equal((await request('/api/me',session)).status,401)
+    assert.equal((await request(accountUrl,admin,{active:false},'PATCH')).status,200)
+    assert.equal((await request('/api/login','',{email:createdUser.email,password})).status,401)
+    assert.equal((await request(accountUrl,admin,{active:true},'PATCH')).status,200)
+    assert.equal((await request('/api/me',await login(createdUser.email)).then(r=>r.json())).role,'msme')
+    const row=await request('/api/rules',admin,{}).then(r=>r.json())
+    const ruleUrl='/api/rules/'+row.version
+    const pack={...row.pack,threshold:0.91}
+    assert.equal((await request(ruleUrl,admin,{pack:{...pack,rules:[]},expected_digest:row.digest},'PUT')).status,422)
+    const tested=await request(ruleUrl+'/validate',admin,{pack}).then(r=>r.json())
+    assert.ok(tested.valid && tested.fixtures.length)
+    const updated=await request(ruleUrl,admin,{pack,expected_digest:row.digest},'PUT').then(r=>r.json())
+    const publish=ruleUrl+'/publish'
+    assert.equal((await request(publish,admin,{expected_digest:updated.digest})).status,422)
+    assert.equal((await request(publish,admin,{expected_digest:row.digest,reviewer_note:'stale'})).status,409)
+    assert.equal((await request(publish,admin,{expected_digest:updated.digest,reviewer_note:'Fixtures checked'})).status,200)
+    const source='/api/analyses/'+sample.id
+    const actor=await request('/api/me',officer).then(r=>r.json())
+    assert.equal((await request(source+'/assign',maker,{inspector_id:actor.id})).status,200)
+    const qty=sampleReport.fields.find((f:{key:string})=>f.key==='net_quantity')
+    const correction={field_key:qty.key,value:'125',unit:'g',region_ids:qty.region_ids,note:'Check quantity'}
+    const flag=await request(source+'/flags',officer,correction).then(r=>r.json()).then(a=>a.flags[0])
+    const decide=source+'/flags/'+flag.id+'/decide'
+    const decisionBody={decision:'accept',reason:'Inspected crop'}
+    assert.equal((await request(decide,maker,decisionBody)).status,403)
+    const decided=await request(decide,officer,decisionBody).then(r=>r.json())
+    const revisionId=decided.flags[0].revision_id
+    const revised=await request('/api/analyses/'+revisionId,officer).then(r=>r.json()).then(a=>a.snapshot)
+    assert.equal(revised.version,sampleReport.version)
+    assert.equal(revised.pack.threshold,sampleReport.pack.threshold)
+    assert.equal(revised.revision.original_ocr_value,qty.value)
+    assert.equal(revised.revision.override_value,'125')
+    assert.equal(revised.revision.actor_id,actor.id)
+    assert.ok(revised.revision.timestamp)
+    assert.equal(revised.checks.find((c:{inputs:{key:string}[]})=>c.inputs.some(f=>f.key===qty.key)).inputs[0].value,'125')
+    assert.equal((await request(decide,officer,decisionBody)).status,409)
+    for (const decision of ['confirm','dismiss']) {
+      const id=await request(source+'/flags',maker,{note:'Check label'}).then(r=>r.json()).then(a=>a.flags.at(-1).id)
+      const result=await request(source+'/flags/'+id+'/decide',officer,{decision,reason:'Inspected'}).then(r=>r.json())
+      assert.equal(result.flags.at(-1).status,decision==='confirm'?'confirmed':'dismissed')
+    }
+    const events=await request('/api/audit?q=review.override',admin).then(r=>r.json())
+    assert.equal(events.length,1)
+    assert.equal(events[0].target_id,revisionId)
+
     const batch = new FormData()
     batch.append('manifest', new Blob(['product_key,images\nok,x.png\nbad,x.png|x.png']), 'batch.csv')
     batch.append('paths', 'x.png')
-    batch.append('images', new Blob([fs.readFileSync('samples/blank.png')]), 'x.png')
+    batch.append('images', new Blob([fs.readFileSync('samples/front.png')]), 'x.png')
     const result = await request('/api/batches', maker, batch).then(r => r.json())
     assert.deepEqual(result.counts, { completed: 1, rejected: 1 })
     const rows = '/api/batches/' + result.id + '/rows/'
@@ -219,6 +282,16 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal(savedReceipt.history.length, 3)
     assert.equal((await request(`/api/images/${uploaded.id}`, maker)).status, 200)
     assert.equal((fs.statSync(path.join(directory, 'state.bin')).mode & 0o777), 0o600)
+    assert.equal((await request('/api/privacy',admin,{days:0},'PUT')).status,422)
+    assert.equal((await request('/api/privacy',admin,{days:30},'PUT')).status,200)
+    const erase='/api/privacy/'+sample.id
+    assert.equal((await request(erase,admin,{confirm:sample.id,count:1},'DELETE')).status,409)
+    assert.equal((await request(erase,admin,{confirm:sample.id,count:2},'DELETE').then(r=>r.json())).cleanup,'confirmed')
+    assert.equal((await request('/api/analyses/'+revisionId,officer)).status,404)
+    assert.equal((await request('/api/images/'+sampleReport.images[0].id,maker)).status,404)
+    const audit=await request('/api/audit',admin).then(r=>r.json())
+    for (const action of ['rules.publish','session.login','complaint.triage','review.override','export.pdf','export.json','record.delete','user.suspend'])
+      assert.ok(audit.some((e:{action:string})=>e.action===action),action)
     await stop()
     await start({ OCR_ENGINE: 'unavailable' })
     const failed = await request('/api/sample', maker, {}).then(r => r.json())
@@ -228,6 +301,27 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     for (let attempt = 0; attempt < 2; attempt++)
       assert.equal((await request(retry, maker, {}).then(r => r.json())).status, 'failed')
     assert.equal((await request(retry, maker, {})).status, 409)
+    await stop()
+    const file=path.join(directory,'state.bin')
+    const state=deserialize(fs.readFileSync(file))
+    state.data.ruleSets.clear()
+    fs.writeFileSync(file,serialize(state))
+    await start()
+    const unavailable=await request('/api/sample',maker,{}).then(r=>r.json())
+    assert.equal(unavailable.status,'failed')
+    assert.equal(unavailable.stage,'Rules unavailable')
+    assert.equal(unavailable.snapshot,null)
+    assert.equal((await request('/api/rules',admin,{})).status,409)
+    assert.equal((await request('/api/privacy',admin).then(r=>r.json())).days,30)
+    await stop()
+    // No sample files in this temporary working directory. Never reveal the failing path.
+    await start({},directory)
+    const unexpected=await request('/api/sample',maker,{})
+    assert.equal(unexpected.status,500)
+    const safe=await unexpected.json()
+    assert.equal(safe.ref,unexpected.headers.get('x-trace-id'))
+    assert.ok(safe.detail.includes(safe.ref))
+    assert.doesNotMatch(JSON.stringify(safe),/ENOENT|stack|samples|node-http/)
     await request('/api/logout', maker, {})
     assert.equal((await request('/api/me', maker)).status, 401)
   } finally { await stop(); fs.rmSync(directory, { recursive: true, force: true }) }

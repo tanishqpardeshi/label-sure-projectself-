@@ -38,6 +38,8 @@ export interface RuleSetRow {
 }
 
 export interface ImageRow {
+  requestId?: string
+  requestDigest?: string
   id: string
   analysis_id: string
   filename: string
@@ -55,7 +57,7 @@ export interface FlagRow {
   analysis_id: string
   actor_id: string
   created_at: string
-  status: 'open' | 'accepted' | 'rejected' | 'resolved'
+  status: 'open' | 'accepted' | 'rejected' | 'resolved' | 'confirmed' | 'dismissed'
   reviewer_id: string | null
   decided_at: string | null
   revision_id: string | null
@@ -72,6 +74,8 @@ export interface AnalysisRow {
   created_at: string
   updated_at: string
   status: 'draft' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
+  raw_ocr?: string[]
+  transitions?: {status: string; at: string}[]
   attempts?: number
   stage: string
   error: string
@@ -136,10 +140,12 @@ export const db = {
   uniqueRecords: new Map<string, string>(),
   audits: [] as AuditEvent[],
   heartbeat: now(),
+  retentionDays: null as number|null,
 }
 
 let checkpoint: ReturnType<typeof openCheckpoint> | Awaited<ReturnType<typeof connectRemote>> | undefined
 let storageFailed = false
+let restored = false
 export function closeStorage() { return checkpoint?.close() }
 export async function initializeStorage() {
   validateEnvironment(process.env)
@@ -155,26 +161,31 @@ export async function refreshStorage(startup = false) {
     for (const [key, value] of Object.entries(db)) {
       if (value instanceof Map && !(stored.data[key as keyof typeof db] instanceof Map)) throw new Error('Invalid Node checkpoint; refusing to overwrite it.')
     }
+    restored=true
     Object.assign(db, stored.data)
     if (!startup) return
     for (const analysis of db.analyses.values()) {
       if (['queued', 'processing'].includes(analysis.status)) {
         analysis.status = 'failed'
+        analysis.transitions?.push({status:'failed',at:now()})
         analysis.stage = 'Interrupted'
         analysis.error = 'Server restarted during processing. Retry this saved inspection.'
       }
     }
   }
 }
-export async function persist() {
+export function pendingCleanup() {
+  return checkpoint && 'pendingCleanup' in checkpoint ? checkpoint.pendingCleanup() : 0
+}
+export async function persist(retryCleanup=false) {
   if (!checkpoint) return
   if (storageFailed) throw new Error('Storage unavailable. Restart after operator recovery.')
-  try { await checkpoint.write({ format: 1, data: db }) }
+  try { await checkpoint.write({ format: 1, data: db },retryCleanup) }
   catch (error) { storageFailed = process.env.LABELSURE_STORAGE !== 'postgres-s3'; throw error }
 }
 
 export function bootstrap() {
-  if (db.ruleSets.size === 0) {
+  if (!restored && db.ruleSets.size === 0) {
     const pack = demoPack(1)
     const checked = validatePack(pack)
     if (!checked.valid) throw new Error('Initial demo pack failed validation')
@@ -319,6 +330,8 @@ export function summary(a: AnalysisRow) {
 export function detail(a: AnalysisRow) {
   const d: Record<string, unknown> = summary(a)
   d.snapshot = a.snapshot
+  d.transitions = a.transitions
+  if (a.status === "failed") d.raw_ocr = a.raw_ocr
   d.images = a.snapshot
     ? (a.snapshot.images as unknown[])
     : analysisImages(a.id).map(imageData)

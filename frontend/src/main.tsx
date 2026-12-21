@@ -18,9 +18,12 @@ const Operations = lazy(()=>import('./Operations'))
 const Special = lazy(()=>import('./Special'))
 const Review = lazy(()=>import('./Review'))
 const India = lazy(()=>import('./India'))
+const Admin = lazy(()=>import('./Admin'))
+const Audit = lazy(()=>import('./Admin').then(m=>({default:m.Audit})))
 const Rules = lazy(()=>import('./Rules'))
 
 const routes = {
+  users:['Users',CircleUser],audit:['Audit',ScrollText],privacy:['Privacy',ClipboardCheck],
   india:['India rules',BookOpen], workspace:['Workspace',LayoutDashboard], review:['Review queue',ClipboardCheck],
   batches:['Batches',Boxes], analytics:['Analytics',ChartNoAxesCombined], partners:['Partners',Plug],
   complaints:['Complaints',MessageSquareWarning], rules:['Rule library',ScrollText],
@@ -32,7 +35,7 @@ const nav:Record<User['role'],Tab[]>={
   manufacturer:['workspace','batches','analytics','partners','india'],
   inspector:['workspace','review','batches','analytics','partners','complaints','india'],
   consumer:['complaints','india'],
-  maintainer:['rules','analytics','readiness','india']
+  maintainer:['rules','users','audit','privacy','analytics','readiness','india']
 }
 class ErrorBoundary extends Component<{children:ReactNode},{failed:boolean}> {
   state={failed:false}
@@ -102,6 +105,8 @@ function Shell({user,setUser,signOut}:{user:User;setUser:(u:User)=>void;signOut:
         case 'batches':case 'partners':case 'analytics':return <Operations {...{page,user,go,id}}/>
         case 'complaints':return <Special {...{page,user,go,id}}/>
         case 'review':return <Review {...{page,user,go,id}}/>
+        case 'users':case 'privacy':return <Admin page={page} user={user}/>
+        case 'audit':return <Audit/>
         case 'rules':return <Rules {...{page,user,go,id}}/>
       }
     }

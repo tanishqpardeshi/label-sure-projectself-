@@ -1,3 +1,5 @@
+import { failRun, runPipeline } from './server/pipeline.ts'
+import { adminRoutes, removeImage } from './server/admin.ts'
 import { integrationStatus } from './server/integrations.ts'
 import { WriteConflict } from './server/remote.ts'
 import { apiGuard, demoAccounts } from './server/security.ts'
@@ -106,7 +108,7 @@ app.use((req, res, next) => {
     end(JSON.stringify({ detail: conflict ? 'Data changed. Reload before retrying.' : 'Storage unavailable. Contact the operator.' }))
   }
   res.end = ((...args: Parameters<typeof res.end>) => {
-    const save = remote && ['GET','HEAD','OPTIONS'].includes(req.method) ? Promise.resolve() : persist()
+    const save = remote && !res.locals.exported && ['GET','HEAD','OPTIONS'].includes(req.method) ? Promise.resolve() : persist(res.locals.retryCleanup===true)
     void save.then(() => end(...args), fail).finally(release)
     return res
   }) as typeof res.end
@@ -120,6 +122,8 @@ app.use((req, res, next) => {
 app.use((req: Request, res: Response, next: NextFunction) => {
   const ref = uid().slice(0, 12)
   res.setHeader('X-Trace-Id', ref)
+  const json=res.json.bind(res)
+  res.json=body=>json(res.statusCode===403 ? {detail:'Access denied.'} : res.statusCode===404 ? {detail:'Not found.'} : body)
   res.setHeader('Cache-Control', 'private, no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -276,7 +280,7 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
   const safeName = path.basename((filename || '').replace(/\\/g, '/')) || 'image.png'
   let prepared: ReturnType<typeof prepareImage>
   try { prepared = prepareImage(buf, safeName, rotation, crop) }
-  catch (error) { throw { status: 422, message: error instanceof Error ? error.message : 'Image processing unavailable.' } }
+  catch { throw { status: 422, message: 'Check the image, crop and rotation. Use an intact PNG or JPEG.' } }
   const key = uid()
   const originalKey = uid()
   db.blobs.set(originalKey, buf)
@@ -298,17 +302,30 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
   return img
 }
 
+// Multi-panel requests create their draft and images together. A bad later
+// panel must not strand the earlier panels or a partially populated draft.
+function attachPanels(a:AnalysisRow, files:Express.Multer.File[]) {
+  try {
+    if (!files.length) throw {status:422,message:'Provide 1–6 images.'}
+    files.forEach((f,i)=>attachImage(a,f.buffer,f.originalname,['front','back'][i] || 'other'))
+  } catch(error) {
+    for (const image of analysisImages(a.id)) removeImage(image.id)
+    db.analyses.delete(a.id)
+    throw error
+  }
+}
+
 async function processAnalysis(a: AnalysisRow) {
   const photos = analysisImages(a.id)
   if (!photos.length) throw { status: 422, message: 'Add at least one readable image before submitting.' }
-  a.attempts = (a.attempts ?? 0) + 1
+  await runPipeline(a,async()=>{if(!remote) await persist()},()=>readPanels(a,photos))
+  checkBatchDone(a)
+}
+
+async function readPanels(a:AnalysisRow,photos:ImageRow[]) {
   const active = a.version === null ? activeRuleSet() : db.ruleSets.get(a.version)
-  if (!active) {
-    a.status = 'failed'
-    a.stage = 'Rules unavailable'
-    a.error = 'No active rule pack. Retry after a maintainer publishes one.'
-    return
-  }
+  if (!active || !['published','archived'].includes(active.state) || !validatePack(active.pack,active.version).valid)
+    return failRun(a,'Rules unavailable','No valid published rules. Retry after administrator review.')
   const owner = db.users.get(a.owner_id)!
   const prefs = indiaPrefs(owner)
   a.context = {
@@ -326,7 +343,6 @@ async function processAnalysis(a: AnalysisRow) {
     ),
   }
   a.version = active.version
-  a.status = 'processing'
   a.stage = 'Reading panels'
   a.error = ''
   db.heartbeat = now()
@@ -346,13 +362,9 @@ async function processAnalysis(a: AnalysisRow) {
         (line.confidence !== null && (!Number.isFinite(line.confidence) || line.confidence < 0 || line.confidence > 1))))
         throw Error('Invalid OCR response. Retry the scan.')
     }
-    catch (error) {
+    catch {
       img.status = 'failed'
-      a.status = 'failed'
-      a.stage = 'OCR failed'
-      a.error = error instanceof Error ? error.message : 'OCR unavailable. Retry.'
-      a.updated_at = now()
-      return
+      return failRun(a,'OCR failed','OCR unavailable or invalid. Retry or contact the operator.')
     }
     img.status = 'completed'
     if (!remote) await persist()
@@ -366,7 +378,12 @@ async function processAnalysis(a: AnalysisRow) {
   }
 
   const regions: RegionItem[] = results.flatMap((r) => r.lines)
-  const fields: FieldItem[] = extractFields(results)
+  a.raw_ocr = regions.map(r=>r.text)
+  if (!regions.some(r=>r.text.trim())) return failRun(a,'No readable text','Retake the label in even light and check focus.')
+  let fields:FieldItem[]
+  try { fields=extractFields(results) }
+  catch { return failRun(a,'Extraction failed','Raw OCR retained. Retry field extraction.') }
+  if (!fields.length) return failRun(a,'Extraction failed','No fields identified. Review raw OCR or retake the label.')
   if (fields.some((f) => f.issue.toLowerCase().includes('conflict'))) {
     notices.push('Conflicting values detected. Check that all photos show the same product.')
   }
@@ -381,6 +398,7 @@ async function processAnalysis(a: AnalysisRow) {
     created_at: a.created_at,
     completed_at: now(),
     version: a.version,
+    rule_set_version: a.version,
     mode: 'demo',
     context: structuredClone(a.context),
     pack: structuredClone(active.pack),
@@ -397,12 +415,9 @@ async function processAnalysis(a: AnalysisRow) {
     india,
   }
   a.snapshot = snapshot
-  a.status = 'completed'
-  a.stage = 'Report ready'
   a.outcome = decision.outcome
   a.needs_review = decision.needs_review
   a.updated_at = now()
-  checkBatchDone(a)
 }
 
 function checkBatchDone(a: AnalysisRow) {
@@ -522,8 +537,14 @@ function versionDto(r: RuleSetRow) {
 
 function sendErr(res: Response, err: unknown) {
   const e = err as { status?: number; message?: string }
-  res.status(e.status || 500).json({ detail: e.message || 'Could not complete request.' })
+  if (err instanceof SyntaxError) return res.status(422).json({detail:'Invalid input format.'})
+  if (e?.status && [409,413,422].includes(e.status)) return res.status(e.status).json({detail:e.message})
+  const ref = res.getHeader('X-Trace-Id') || uid().slice(0,12)
+  console.error('Request failed',ref)
+  res.status(500).json({detail:'Could not complete request. Reference '+ref+'.',ref})
 }
+
+adminRoutes(app, requireUser)
 
 // --- Health & capabilities ---
 app.get('/health', (_req, res) => {
@@ -555,7 +576,8 @@ app.post('/api/login', async (req, res) => {
   const user = Array.from(db.users.values()).find(u => u.email === email && enabled(u))
   try {
     const valid = await verifyPassword(String(req.body?.password || ''), user?.password_hash)
-    if (!user || !valid) {
+    if (!user || !valid || !enabled(user)) {
+      audit(null, 'session.denied', 'login')
       return res.status(401).json({ detail: 'Email or password is incorrect.' })
     }
     loginAttempts.delete(key)
@@ -735,17 +757,46 @@ app.post('/api/sample', async (req, res) => {
   const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   try {
+    const key = req.body?.request_id ? 'sample:'+user.id+':'+String(req.body.request_id).slice(0,100) : ''
+    const saved = key && db.records.get(db.uniqueRecords.get(key)||'')
+    if (saved) return res.json(detail(db.analyses.get(saved.analysis_id!)!))
     const a = createAnalysis(user, 'Classic salted potato chips', { category: 'Food', origin: 'domestic' })
-    for (const p of ['front', 'back']) {
-      const file = path.resolve('samples', `${p}.png`)
-      attachImage(a, fs.readFileSync(file), `${p}.png`, p.charAt(0).toUpperCase() + p.slice(1))
+    try {
+      for (const p of ['front','back']) {
+        const file = path.resolve('samples',p+'.png')
+        attachImage(a,fs.readFileSync(file),p+'.png',p.charAt(0).toUpperCase()+p.slice(1))
+      }
+    } catch(error) {
+      for(const image of analysisImages(a.id)) removeImage(image.id)
+      db.analyses.delete(a.id)
+      throw error
     }
+    if (key) addUniqueRecord(user.id,'sample_request',key,{},a.id)
     await processAnalysis(a)
     res.json(detail(a))
   } catch (err) {
     sendErr(res, err)
   }
 })
+
+function createDraft(req:Request,res:Response,user:User,name:string,context:Record<string,unknown>,parent?:string) {
+  const requestId=req.body?.request_id
+  if (requestId!==undefined && (typeof requestId!=='string'|| !/^[a-zA-Z0-9_-]{1,100}$/.test(requestId)))
+    return res.status(422).json({detail:'Invalid request identifier.'})
+  const key='draft:'+user.id+':'+requestId
+  const fingerprint=digest(JSON.stringify([name,context,parent]))
+  if (requestId) {
+    const previous=db.records.get(db.uniqueRecords.get(key) || '')
+    if (previous) {
+      if (previous.data.fingerprint!==fingerprint) return res.status(409).json({detail:'Details changed. Reopen the saved scan from the workspace.'})
+      return res.json(detail(db.analyses.get(previous.analysis_id!)!))
+    }
+  }
+  const a=createAnalysis(user,name,context)
+  a.parent_id=parent || null
+  if(requestId) addUniqueRecord(user.id,'draft_request',key,{fingerprint},a.id)
+  res.json(detail(a))
+}
 
 app.post('/api/analyses', (req, res) => {
   const user = requireUser(req, res, SCAN_ROLES)
@@ -754,8 +805,7 @@ app.post('/api/analyses', (req, res) => {
   if (ctx.date !== undefined && !calendarDate(ctx.date)) return res.status(422).json({ detail: 'Choose a valid analysis date.' })
   if (ctx.region && !REGIONS.includes(String(ctx.region))) return res.status(422).json({ detail: 'Select a listed region or leave blank.' })
   if (typeof ctx.online === 'string') ctx.online = ctx.online === 'true'
-  const a = createAnalysis(user, String(req.body?.name ?? ''), ctx)
-  res.json(detail(a))
+  createDraft(req,res,user,String(req.body?.name ?? ''),ctx)
 })
 
 app.get('/api/analyses', (req, res) => {
@@ -791,7 +841,14 @@ app.post('/api/analyses/:id/images', upload.single('file'), (req, res) => {
   try {
     const crop = req.body?.crop ? JSON.parse(String(req.body.crop)) : null
     if (crop !== null && !Array.isArray(crop)) return res.status(422).json({ detail: 'Select a rectangular crop or clear the crop.' })
+    const requestId=String(req.body.request_id||'').slice(0,100)
+    const requestDigest=crypto.createHash('sha256').update(req.file.buffer).update(JSON.stringify([req.body.panel,req.body.rotation,crop])).digest('hex')
+    const previous=requestId && analysisImages(a.id).find(i=>i.requestId===requestId)
+    if (previous && previous.requestDigest!==requestDigest) return res.status(409).json({detail:'Upload changed. Reopen the saved draft before retrying.'})
+    if (previous) return res.json(imageData(previous))
     const img = attachImage(a, req.file.buffer, req.file.originalname, String(req.body?.panel || 'Other'), Number(req.body?.rotation || 0), crop)
+    img.requestId=requestId
+    img.requestDigest=requestDigest
     res.json(imageData(img))
   } catch (err) {
     sendErr(res, err)
@@ -805,9 +862,8 @@ app.delete('/api/analyses/:aid/images/:iid', (req, res) => {
   if (!a || a.owner_id !== user.id || a.status !== 'draft') return res.status(409).json({ detail: 'Only your unsubmitted draft can be changed.' })
   const img = db.images.get(req.params.iid)
   if (!img || img.analysis_id !== a.id) return res.status(404).json({ detail: 'Image unavailable.' })
-  db.blobs.delete(img.storage_key)
-  if (typeof img.info.original_storage_key === 'string') db.blobs.delete(img.info.original_storage_key)
-  db.images.delete(img.id)
+  removeImage(img.id)
+  audit(user.id,'image.delete',img.id)
   res.json({ removed: true })
 })
 
@@ -846,7 +902,6 @@ app.post('/api/analyses/:id/retry', async (req, res) => {
   if ((a.attempts ?? 0) >= 3) return res.status(409).json({ detail: 'Retry limit reached. Start a rescan.' })
   if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed analyses can be retried.' })
   try {
-    a.status = 'draft'
     await processAnalysis(a)
     res.json(detail(a))
   } catch (err) {
@@ -859,9 +914,7 @@ app.post('/api/analyses/:id/rescan', (req, res) => {
   if (!user) return
   const parent = accessibleAnalysis(user, req.params.id, true)
   if (!parent) return res.status(404).json({ detail: 'Record unavailable.' })
-  const a = createAnalysis(user, parent.name, structuredClone(parent.context))
-  a.parent_id = parent.id
-  res.json(detail(a))
+  createDraft(req,res,user,parent.name,structuredClone(parent.context),parent.id)
 })
 
 app.get('/api/analyses/:id/report.:ext', async (req, res) => {
@@ -869,11 +922,15 @@ app.get('/api/analyses/:id/report.:ext', async (req, res) => {
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
-  if (!a.snapshot) return res.status(409).json({ detail: 'Wait for the report to finish.' })
+  if (a.status!=='completed' || !a.snapshot) return res.status(409).json({ detail: 'Only completed reports can be exported.' })
   const ext = req.params.ext
   if (!['pdf','json'].includes(ext)) return res.status(404).json({ detail: 'Unsupported format.' })
   res.setHeader('Content-Disposition', `attachment; filename="LabelSure-${a.id}.${ext}"`)
-  if (ext === 'json') return res.json(a.snapshot)
+  function exported() {
+    res.locals.exported = true
+    audit(user!.id,'export.'+ext,a!.id)
+  }
+  if (ext === 'json') { exported(); return res.json(a.snapshot) }
   if (ext === 'pdf') {
     let pdf: Buffer
     try {
@@ -889,6 +946,7 @@ app.get('/api/analyses/:id/report.:ext', async (req, res) => {
       res.removeHeader('Content-Disposition')
       return res.status(503).json({ detail: 'PDF export unavailable. Your saved report is intact. Retry or ask the operator to check Python and Noto fonts.' })
     }
+    exported()
     res.setHeader('Content-Type', 'application/pdf')
     return res.send(pdf)
   }
@@ -912,8 +970,12 @@ app.post('/api/analyses/:id/assign', (req, res) => {
   const target = targetId ? db.users.get(targetId) : null
   if (targetId && (!target || target.role !== 'inspector' || !target.active)) return res.status(422).json({ detail: 'Select an active inspector.' })
   a.assigned_id = targetId
-  for (const child of db.analyses.values()) {
-    if (child.parent_id === a.id && child.owner_id === user.id && child.snapshot?.revision) child.assigned_id = targetId
+  const family = new Set([a.id])
+  for (const id of family) for (const child of db.analyses.values()) {
+    if (child.parent_id===id && child.owner_id===user.id && child.snapshot?.revision) {
+      child.assigned_id=targetId
+      family.add(child.id)
+    }
   }
   audit(user.id, `assign:${targetId ?? 'none'}`, a.id)
   if (target) notify(target.id, 'assignment', 'A label inspection was assigned to you.', uid(), a.id)
@@ -931,7 +993,9 @@ function validateCorrection(body: Record<string, unknown>, snapshot: Record<stri
     throw { status: 422, message: 'Select evidence from this report.' }
   }
   if (!key && !val && !unit) return null
-  if (!LABELS[key] || !val || !regionIds.length) throw { status: 422, message: 'Choose a supported field, a corrected value and its evidence.' }
+  if (['manufacture_date','packing_date','import_date','use_by','best_before'].includes(key) && !calendarDate(val))
+    throw { status: 422, message: 'Use an unambiguous calendar date (YYYY-MM-DD).' }
+  if (!Object.hasOwn(LABELS,key) || !val || val.length > 200 || !regionIds.length) throw { status: 422, message: 'Choose a supported field, a corrected value and its evidence.' }
   if (key === 'net_quantity' || key === 'mrp') {
     const allowed = key === 'mrp' ? new Set(['INR']) : UNITS
     if (!allowed.has(unit) || !/^-?[0-9]{1,18}(?:\.[0-9]{1,9})?$/.test(val)) {
@@ -1002,9 +1066,9 @@ app.post('/api/analyses/:aid/flags/:fid/decide', (req, res) => {
   if (flag.status !== 'open') return res.status(409).json({ detail: 'A decision has already been recorded.' })
   const decision = String(req.body?.decision ?? '')
   const reason = String(req.body?.reason ?? '').trim()
-  if (!['accept', 'reject', 'resolve'].includes(decision) || !reason) return res.status(422).json({ detail: 'Select a valid decision and enter a reason.' })
+  if (!['accept', 'reject', 'resolve', 'confirm', 'dismiss'].includes(decision) || !reason || reason.length > 1000) return res.status(422).json({ detail: 'Select a valid decision and enter a reason.' })
   const isProposal = Boolean(flag.data.field_key)
-  if (isProposal === (decision === 'resolve')) return res.status(422).json({ detail: 'Accept or reject a proposed correction. Resolve a note.' })
+  if (isProposal !== ['accept','reject'].includes(decision)) return res.status(422).json({ detail: 'Accept or reject a proposed correction. Resolve a note.' })
   if (decision === 'accept') {
     const snap = structuredClone(a.snapshot) as Record<string, unknown>
     const after = validateCorrection(flag.data, snap)!
@@ -1013,6 +1077,12 @@ app.post('/api/analyses/:aid/flags/:fid/decide', (req, res) => {
     const nextFields = [...origFields.filter((f) => f.key !== after.key), after]
     const outcome = evaluate(snap.pack as Pack, nextFields, snap.context as Record<string, unknown>, snap.regions as RegionItem[])
     const revId = uid()
+    let source = a
+    while (source.kind==='revision' && source.parent_id && db.analyses.has(source.parent_id))
+      source=db.analyses.get(source.parent_id)!
+    const readings=(source.snapshot!.fields as FieldItem[]).filter(f=>f.key===after.key)
+    const original = readings.length===1 ? readings[0].value : readings.length ? readings.map(f=>f.value) : null
+    const timestamp = now()
     const rev: AnalysisRow = {
       id: revId,
       owner_id: a.owner_id,
@@ -1037,14 +1107,16 @@ app.post('/api/analyses/:aid/flags/:fid/decide', (req, res) => {
         created_at: now(),
         completed_at: now(),
         fields: nextFields,
-        revision: { field_key: after.key, before, after, actor: user.name, reason, proposal: flag.data.note, proposed_by: flag.data.actor, flag_id: flag.id },
+        revision: { field_key: after.key, before, after, original_ocr_value: original,
+          override_value: after.value, timestamp, actor_id: user.id, rule_set_version: a.version, actor: user.name, reason, proposal: flag.data.note, proposed_by: flag.data.actor, flag_id: flag.id },
         india: guide(a.context, nextFields),
       },
     }
     db.analyses.set(rev.id, rev)
+    audit(user.id, 'review.override', rev.id)
     flag.revision_id = rev.id
   }
-  flag.status = decision === 'accept' ? 'accepted' : decision === 'reject' ? 'rejected' : 'resolved'
+  flag.status = decision === 'accept' ? 'accepted' : decision === 'reject' ? 'rejected' : decision === 'confirm' ? 'confirmed' : decision === 'dismiss' ? 'dismissed' : 'resolved'
   flag.data = { ...flag.data, decision: reason, reviewer: user.name }
   flag.reviewer_id = user.id
   flag.decided_at = now()
@@ -1070,7 +1142,8 @@ app.post('/api/rules', (req, res) => {
   if (Array.from(db.ruleSets.values()).some((r) => r.state === 'draft')) return res.status(409).json({ detail: 'A draft already exists. Resume editing it.' })
   const active = activeRuleSet()
   const nextVersion = Math.max(0, ...Array.from(db.ruleSets.keys())) + 1
-  const pack: Pack = { ...structuredClone(active!.pack), version: nextVersion }
+  if (!active) return res.status(409).json({detail:'No published version to copy.'})
+  const pack: Pack = { ...structuredClone(active.pack), version: nextVersion }
   const row: RuleSetRow = {
     version: nextVersion, created_at: now(), state: 'draft', pack,
     reviewer: '', reviewer_id: null, reviewer_note: '', published_at: '',
@@ -1095,7 +1168,7 @@ app.put('/api/rules/:version', (req, res) => {
   const row = db.ruleSets.get(v)
   if (!row) return res.status(404).json({ detail: 'Version unavailable.' })
   if (row.state !== 'draft') return res.status(409).json({ detail: 'Published versions are immutable. Create a draft.' })
-  if (req.body?.expected_digest && req.body.expected_digest !== packDigest(row.pack)) {
+  if (req.body?.expected_digest !== packDigest(row.pack)) {
     return res.status(409).json({ detail: 'The draft has changed. Reload it and review the differences.' })
   }
   const result = validatePack(req.body?.pack, v)
@@ -1112,6 +1185,9 @@ app.post('/api/rules/:version/publish', (req, res) => {
   const row = db.ruleSets.get(v)
   if (!row) return res.status(404).json({ detail: 'Version unavailable.' })
   if (row.state !== 'draft') return res.status(409).json({ detail: 'Published versions are immutable. Create a draft.' })
+  const note = typeof req.body?.reviewer_note === 'string' ? req.body.reviewer_note.trim() : ''
+  if (!note || note.length > 1000) return res.status(422).json({detail:'Enter a reviewer note of up to 1000 characters.'})
+  if (req.body?.expected_digest !== packDigest(row.pack)) return res.status(409).json({detail:'Draft changed. Reload and review before publishing.'})
   const result = validatePack(row.pack, v)
   if (!result.valid || !result.fixtures.length) return res.status(422).json({ detail: 'Run and pass all required fixtures first.' })
   const prev = activeRuleSet()
@@ -1119,7 +1195,7 @@ app.post('/api/rules/:version/publish', (req, res) => {
   row.state = 'published'
   row.reviewer_id = user.id
   row.reviewer = user.name
-  row.reviewer_note = String(req.body?.reviewer_note ?? '').trim()
+  row.reviewer_note = note
   row.published_at = now()
   audit(user.id, 'rules.publish', String(v))
   for (const u of db.users.values()) {
@@ -1162,14 +1238,11 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
       if (!r.error) {
         try {
           const a = createAnalysis(user, r.name, { category: r.category, origin: r.origin, batch_id: batchId })
-          r.indices.forEach((fileIdx, i) => {
-            const f = images[fileIdx]
-            attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other')
-          })
+          attachPanels(a,r.indices.map(i=>images[i]))
           await processAnalysis(a)
           entry.id = a.id
-        } catch (err) {
-          entry.error = String((err as { message?: string }).message ?? 'Failed to attach image.')
+        } catch {
+          entry.error = 'Check uploaded images and retry.'
         }
       }
       children.push(entry)
@@ -1221,7 +1294,6 @@ app.post('/api/batches/:bid/rows/:aid/:action', async (req, res) => {
   } else {
     if ((a.attempts ?? 0) >= 3) return res.status(409).json({ detail: 'Retry limit reached. Start a rescan.' })
     if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed jobs can be retried.' })
-    a.status = 'draft'
     await processAnalysis(a)
   }
   res.json({ status: a.status })
@@ -1313,8 +1385,7 @@ app.post('/api/v1/:mode', upload.array('images', 6), async (req, res) => {
       category: listing.category || 'Food', origin: listing.origin || 'unknown', source: 'partner sandbox',
     })
     const imgs = (req.files as Express.Multer.File[]) ?? []
-    if (!imgs.length) return res.status(422).json({ detail: 'Provide 1–6 images.' })
-    imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
+    attachPanels(a,imgs)
     await processAnalysis(a)
     rec.data.day = now().slice(0, 10)
     rec.data.used = Number(rec.data.used ?? 0) + 1
@@ -1589,7 +1660,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
   try {
     const a = createAnalysis(user, product, context, 'complaint')
     a.assigned_id = officer.id
-    imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
+    attachPanels(a,imgs)
     const id = uid()
     const created = now()
     const rec: GenericRecord = {
@@ -1603,7 +1674,6 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
     }
     db.records.set(id, rec)
     db.uniqueRecords.set(key, id)
-    if (!remote) await persist()
     await processAnalysis(a)
     notify(officer.id, 'assignment', 'A private complaint is ready for triage.', `complaint:${id}`, a.id)
     res.status(201).json(complaintDto(rec, a, user))
@@ -1648,10 +1718,12 @@ app.post('/api/complaints/:id/triage', (req, res) => {
 })
 
 // Multipart/parser failures must remain structured and must not expose internals.
+app.use('/api',(_req,res)=>res.status(404).json({detail:'Not found.'}))
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof multer.MulterError) return res.status(422).json({ detail: 'Check the upload field, image count and file size, then retry.' })
+  if ((err as {type?:string})?.type==='entity.too.large') return res.status(413).json({detail:'Request too large.'})
   if (err instanceof SyntaxError) return res.status(422).json({ detail: 'Invalid request data. Reload and try again.' })
-  res.status(500).json({ detail: 'Could not complete request. Retry or contact the operator with the trace ID.' })
+  sendErr(res,err)
 })
 
 // --- Serve frontend (Vite middleware in dev, static dist in prod) ---

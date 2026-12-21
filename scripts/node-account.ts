@@ -2,7 +2,7 @@
 // Read JSON from stdin so passwords do not appear in process arguments.
 import fs from 'node:fs'
 import { hashPassword } from '../server/auth.ts'
-import { closeStorage, db, initializeStorage, persist, uid, ROLES, audit } from '../server/store.ts'
+import { bootstrap, closeStorage, db, initializeStorage, persist, uid, ROLES, audit } from '../server/store.ts'
 import type { Role } from '../server/store.ts'
 const input = JSON.parse(fs.readFileSync(0, 'utf8'))
 if (!ROLES.includes(input.role as Role) || typeof input.email !== 'string' || !input.email.includes('@') || typeof input.password !== 'string') {
@@ -10,6 +10,7 @@ if (!ROLES.includes(input.role as Role) || typeof input.email !== 'string' || !i
 }
 const passwordHash = await hashPassword(input.password)
 await initializeStorage()
+bootstrap()
 const email = input.email.trim().toLowerCase()
 const existing = Array.from(db.users.values()).find(user => user.email === email)
 const id = existing?.id || uid()
