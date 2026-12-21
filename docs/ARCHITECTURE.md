@@ -7,3 +7,7 @@ Intake creates a draft, then validates each image. Private storage keeps the ori
 [Vision](VISION.md) produces lines and candidate fields. The [engine](ENGINE.md) evaluates only the pinned pack. All findings and evidence references are saved in the same transaction as the completed status. The viewer, JSON and PDF use that snapshot. Accepting a correction creates a new revision referencing the same private images. A linked rescan gets new photos and the version active at submission.
 
 [Operations](OPERATIONS.md) and [specialist workflows](SPECIAL.md) use the same database and worker. Complaint metadata remains in its own record. Nutrition, code comparisons and simulated readings do not modify the screening outcome.
+
+## Node runtime added after the Python checkpoint
+
+The root npm entry point now serves the Node/Express API and updated UI. Its local pilot uses private atomic checkpoints, offline account provisioning and the shared Python vision subprocess adapter; it does not use the Python SQL database. See [Node runtime](NODE_RUNTIME.md) for startup, boundaries and recovery. The Python description above still applies to `demo.sh`/Compose only.

@@ -328,7 +328,7 @@ function checkRule(
     }
   }
   const scores = inputs.filter((f) => f.source !== 'reviewer').map((f) => f.confidence)
-  let confidence: number | null =
+  const confidence: number | null =
     scores.length > 0 && scores.every((s) => typeof s === 'number') ? Math.min(...(scores as number[])) : null
 
   const result = {

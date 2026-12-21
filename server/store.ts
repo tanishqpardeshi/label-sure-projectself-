@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import path from 'node:path'
+import { openCheckpoint } from './persistence.ts'
 import { demoPack, validatePack } from './engine.ts'
 import type { Pack } from './engine.ts'
 
@@ -11,6 +13,7 @@ export interface User {
   email: string
   name: string
   role: Role
+  password_hash?: string
   active: boolean
   prefs: Record<'assignment' | 'batch' | 'review' | 'rules', boolean>
 }
@@ -117,7 +120,7 @@ function stableStringify(obj: unknown): string {
   return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + stableStringify(v)).join(',') + '}'
 }
 
-// In-memory store — data persists for the lifetime of the server process.
+// Working maps are checkpointed privately before API responses and at OCR stages.
 export const db = {
   users: new Map<string, User>(),
   sessions: new Map<string, SessionRow>(),
@@ -130,6 +133,33 @@ export const db = {
   uniqueRecords: new Map<string, string>(),
   audits: [] as AuditEvent[],
   heartbeat: now(),
+}
+
+let checkpoint: ReturnType<typeof openCheckpoint> | undefined
+let storageFailed = false
+export function initializeStorage() {
+  checkpoint = openCheckpoint(path.resolve(process.env.LABELSURE_NODE_DATA || '.local/node'))
+  const stored = checkpoint.read() as { format?: number; data?: typeof db } | null
+  if (stored) {
+    if (stored.format !== 1 || !stored.data) throw new Error('Unsupported Node checkpoint format. Preserve the file for operator recovery.')
+    for (const [key, value] of Object.entries(db)) {
+      if (value instanceof Map && !(stored.data[key as keyof typeof db] instanceof Map)) throw new Error('Invalid Node checkpoint; refusing to overwrite it.')
+    }
+    Object.assign(db, stored.data)
+    for (const analysis of db.analyses.values()) {
+      if (['queued', 'processing'].includes(analysis.status)) {
+        analysis.status = 'failed'
+        analysis.stage = 'Interrupted'
+        analysis.error = 'Server restarted during processing. Retry this saved inspection.'
+      }
+    }
+  }
+}
+export function persist() {
+  if (!checkpoint) return
+  if (storageFailed) throw new Error('Storage unavailable. Restart after operator recovery.')
+  try { checkpoint.write({ format: 1, data: db }) }
+  catch (error) { storageFailed = true; throw error }
 }
 
 export function bootstrap() {
@@ -148,7 +178,7 @@ export function bootstrap() {
       published_at: now(),
     })
   }
-  const demoEnabled = process.env.LABELSURE_DEMO !== '0'
+  const demoEnabled = process.env.LABELSURE_DEMO === '1'
   if (demoEnabled) {
     ROLES.forEach((role, idx) => {
       const email = `${role}@demo.invalid`
@@ -247,7 +277,7 @@ export function imageData(img: ImageRow) {
     panel: img.panel,
     filename: img.filename,
     status: img.status,
-    metadata: img.info,
+    metadata: Object.fromEntries(Object.entries(img.info).filter(([key]) => key !== 'original_storage_key')),
   }
 }
 

@@ -43,3 +43,7 @@ Preliminary screening of selected label declarations only. This report does not 
 Open **India rules** from any stakeholder workspace to select a perspective, package type, category, jurisdiction and sales channel. The 45 draft definitions include citations, evidence and review prompts. See [catalogue verification](docs/CATALOG.md), [UI screenshots](docs/screens/) and [complaint routing](docs/SPECIAL.md).
 
 For the five-day pilot, follow [release milestones](docs/FIVE_DAY_RELEASE.md). From a provisioned development checkout, activate the Python environment and run `scripts/check-release.sh` to verify a clean local database, Python tests, frontend lint and build.
+
+## Updated Node/Express application
+
+The root npm entry point serves the newer UI with the Node API. See [Node runtime setup and verified limits](docs/NODE_RUNTIME.md). Install root dependencies with `npm ci`, provision Python dependencies in `.venv`, then `npm run build`. `LABELSURE_DEMO=1 NODE_ENV=production npm start` enables synthetic demo accounts explicitly. Normal startup disables demo role switching and requires operator-provisioned password accounts. Node and Python deployments have separate storage; the older Python test results above do not certify Node behavior.

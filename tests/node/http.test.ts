@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import net from 'node:net'
+import test from 'node:test'
+
+// Exercise the actual Node server with secure login, private data and real OCR.
+test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 60000 }, async () => {
+  fs.mkdirSync('.local', { recursive: true })
+  const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
+  const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', NODE_ENV: 'production' }
+  const password = 'synthetic-test-password-only'
+  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer']]) {
+    const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
+    assert.equal(provision.status, 0, provision.stderr)
+  }
+  const listener = net.createServer()
+  await new Promise<void>(resolve => listener.listen(0, '127.0.0.1', resolve))
+  const port = (listener.address() as net.AddressInfo).port
+  await new Promise<void>(resolve => listener.close(() => resolve()))
+  const base = `http://127.0.0.1:${port}`
+  let server: ChildProcess | undefined
+  let logs = ''
+  async function start(extra: Record<string, string> = {}) {
+    server = spawn(process.execPath, ['server.ts'], { env: { ...env, PORT: String(port), ...extra }, stdio: ['ignore', 'pipe', 'pipe'] })
+    server.stdout!.on('data', chunk => { logs += chunk })
+    server.stderr!.on('data', chunk => { logs += chunk })
+    for (let n = 0; n < 100; n++) {
+      try { if ((await fetch(`${base}/health`)).ok) return } catch { /* starting */ }
+      if (server.exitCode !== null) throw new Error(logs)
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw new Error(`Server did not start: ${logs}`)
+  }
+  async function stop() {
+    if (server && server.exitCode === null) {
+      const stopped = once(server, 'exit')
+      server.kill('SIGTERM')
+      await stopped
+    }
+  }
+  async function request(url: string, cookie = '', body?: unknown, method?: string) {
+    return fetch(base + url, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: { 'X-LabelSure': '1', Cookie: cookie, ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    })
+  }
+  async function login(email: string) {
+    const response = await request('/api/login', '', { email, password })
+    assert.equal(response.status, 200)
+    const user = await response.json()
+    assert.equal(user.password_hash, undefined)
+    return response.headers.get('set-cookie')!.split(';')[0]
+  }
+  try {
+    await start()
+    assert.equal((await request('/api/demo', '', { role: 'maintainer' })).status, 404)
+    assert.equal((await request('/api/login', '', { email: 'maker@test.invalid', password: 'wrong' })).status, 401)
+    const maker = await login('maker@test.invalid')
+    const other = await login('other@test.invalid')
+    const consumer = await login('consumer@test.invalid')
+    const otherConsumer = await login('other-consumer@test.invalid')
+    const officer = await login('officer@test.invalid')
+    const admin = await login('admin@test.invalid')
+    assert.equal((await request('/api/me', maker, { role: 'maintainer', name: 'Maker' }, 'PATCH').then(r => r.json())).role, 'manufacturer')
+    assert.equal((await request('/api/readiness', maker)).status, 403)
+    for (const perspective of ['MSME', 'Legal Metrology Inspector', 'Administrator']) {
+      assert.equal((await request('/api/india', maker, { perspective }, 'PUT')).status, 200)
+      assert.equal((await request('/api/me', maker).then(r => r.json())).role, 'manufacturer')
+      assert.equal((await request('/api/readiness', maker)).status, 403)
+    }
+    assert.equal((await request('/api/analyses')).status, 401)
+
+    const draft = await request('/api/analyses', maker, { name: 'Real blank upload', context: { mode: 'demo' } }).then(r => r.json())
+    const image = new FormData()
+    image.append('file', new Blob([fs.readFileSync('samples/blank.png')]), 'front.png')
+    const upload = await request(`/api/analyses/${draft.id}/images`, maker, image)
+    assert.equal(upload.status, 200, await upload.clone().text())
+    const uploaded = await upload.json()
+    const submit = await request(`/api/analyses/${draft.id}/submit`, maker, {})
+    assert.equal(submit.status, 200)
+    const blank = await submit.json()
+    assert.equal(blank.status, 'completed')
+    const report = await request(`/api/analyses/${draft.id}/report.json`, maker).then(r => r.json())
+    assert.equal(report.regions.length, 0)
+    assert.ok(report.engines.every((engine: string) => /tesseract/i.test(engine)))
+    assert.notEqual(report.outcome, 'Pass')
+    for (const cookie of [other, admin, consumer]) {
+      assert.equal((await request(`/api/analyses/${draft.id}`, cookie)).status, 404)
+      assert.equal((await request(`/api/images/${uploaded.id}`, cookie)).status, 404)
+      assert.equal((await request(`/api/analyses/${draft.id}/report.pdf`, cookie)).status, 404)
+    }
+    const sample = await request('/api/sample', maker, {}).then(r => r.json())
+    assert.equal(sample.status, 'completed')
+    const sampleReport = await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json())
+    assert.ok(sampleReport.regions.some((line: { text: string }) => /120\s*g/.test(line.text)))
+    const pdf = await request(`/api/analyses/${sample.id}/report.pdf`, maker)
+    assert.equal(pdf.status, 200)
+    assert.match(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), /%PDF-/)
+
+    const complaintBody = new FormData()
+    complaintBody.append('images', new Blob([fs.readFileSync('samples/front.png')]), 'renamed.png')
+    complaintBody.append('demo', 'true')
+    complaintBody.append('request_id', 'repeatable-test')
+    complaintBody.append('product', 'Synthetic complaint')
+    complaintBody.append('issue', 'Check declaration')
+    complaintBody.append('contact', 'private@test.invalid')
+    const created = await request('/api/complaints', consumer, complaintBody)
+    assert.equal(created.status, 201, await created.clone().text())
+    const receipt = await created.json()
+    const replay = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    assert.equal(replay.id, receipt.id)
+    const stale = await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 0, status: 'In review', note: 'stale browser' })
+    assert.equal(stale.status, 409)
+    for (const cookie of [otherConsumer, maker, admin]) assert.ok([403, 404].includes((await request(`/api/complaints/${receipt.id}`, cookie)).status))
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, consumer, { status: 'Resolved', note: 'not authorised' })).status, 403)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Invented', note: 'invalid' })).status, 422)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Resolved', note: 'skip investigation' })).status, 422)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Investigating', note: 'Started', investigation: 'Examined uploaded label' })).status, 200)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 2, status: 'Resolved', note: 'Completed', investigation: 'Recorded review conclusion' })).status, 200)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 3, status: 'Investigating', note: 'reopen' })).status, 422)
+    await stop()
+    await start()
+    assert.deepEqual(await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json()), sampleReport)
+    const savedReceipt = await request(`/api/complaints/${receipt.id}`, consumer).then(r => r.json())
+    assert.equal(savedReceipt.status, 'Resolved')
+    assert.equal(savedReceipt.history.length, 3)
+    assert.equal((await request(`/api/images/${uploaded.id}`, maker)).status, 200)
+    assert.equal((fs.statSync(path.join(directory, 'state.bin')).mode & 0o777), 0o600)
+    await request('/api/logout', maker, {})
+    assert.equal((await request('/api/me', maker)).status, 401)
+  } finally { await stop(); fs.rmSync(directory, { recursive: true, force: true }) }
+})

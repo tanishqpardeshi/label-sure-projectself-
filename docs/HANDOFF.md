@@ -29,3 +29,8 @@ Five-day release checkpoint: scripts/check-release.sh passed against a fresh SQL
 
 ## Resumed executor checkpoint
 Cloud executor and HTTPS Git access work. Clean checkout switched to fix/ocr-fixture-content-match at ad85824; default branch a7188f7 is its ancestor. No remote work needed merging. Three Node OCR fixture regressions pass; root npm lockfile and server TypeScript check added. Continue with real OCR integration and Node persistence/authentication verification. Use npm ci at root (Node 24); Python dependencies use requirements.txt in .venv. Original attachment files are absent; master prompt is docs/PROJECT_CONTEXT.md.
+
+## Node end-to-end milestone (supersedes earlier Node limitations)
+Real Node uploads now call shared Python/Tesseract through backend/node_vision.py; runtime sample matching is no longer used. Local private atomic checkpoints persist data across restarts. Password authentication and offline provisioning work; demo identities require LABELSURE_DEMO=1. Preferences never grant privileged roles. Complaints have validated transitions, investigation history, idempotent receipts and revision checks. See NODE_RUNTIME.md before starting either backend.
+
+Verified: 12 Node tests, real HTTP upload/export/access isolation and restart, 157 Python tests, frontend/server TypeScript and lint. Remaining: full Node browser acceptance, concurrent job stress and interruption testing, duplicate/supervisor complaint routing, Node multilingual/evidence PDF fidelity, production persistence/retention and reviewed legal publication. Exact next task: replace the Node ASCII-only PDF renderer using the existing Python snapshot renderer, then compare PDF evidence and text to JSON. No approved legal pack or external services were introduced.

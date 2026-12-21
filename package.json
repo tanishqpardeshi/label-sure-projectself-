@@ -8,7 +8,7 @@
     "build": "npm run check && vite build --config frontend/vite.config.js frontend",
     "start": "node server.ts",
     "check": "tsc --noEmit -p frontend/tsconfig.json && npm run check:server",
-    "lint": "eslint -c frontend/eslint.config.js frontend/src",
+    "lint": "eslint -c frontend/eslint.config.js frontend/src server.ts server scripts/node-account.ts tests/node",
     "test": "node --test tests/node/*.test.ts",
     "check:server": "tsc -p tsconfig.server.json"
   },
@@ -19,7 +19,7 @@
     "cookie-parser": "^1.4.7",
     "express": "^4.21.2",
     "lucide-react": "1.94.0",
-    "multer": "^1.4.5-lts.2",
+    "multer": "2.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

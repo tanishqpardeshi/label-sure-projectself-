@@ -1,3 +1,5 @@
+import { verifyPassword } from './server/auth.ts'
+import { prepareImage, recognizeImage } from './server/ocr.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,6 +19,8 @@ import {
   analysisImages,
   audit,
   bootstrap,
+  initializeStorage,
+  persist,
   db,
   detail,
   digest,
@@ -30,10 +34,10 @@ import {
   uid,
 } from './server/store.ts'
 import type { AnalysisRow, FlagRow, GenericRecord, ImageRow, Role, RuleSetRow, User } from './server/store.ts'
-import { compareCodes, extractFields, initSampleHashes, isValidImage, parseNutrition, recognize } from './server/vision.ts'
+import { compareCodes, extractFields, isValidImage, parseNutrition } from './server/vision.ts'
 import type { OcrResult } from './server/vision.ts'
 
-const DEMO_ENABLED = process.env.LABELSURE_DEMO !== '0'
+const DEMO_ENABLED = process.env.LABELSURE_DEMO === '1'
 const MAX_IMAGES = Number(process.env.MAX_IMAGES || 6)
 const MAX_IMAGE_BYTES = Number(process.env.MAX_IMAGE_BYTES || 10485760)
 const REGION_MIN_COUNT = Math.max(3, Number(process.env.REGION_MIN_COUNT || 5))
@@ -52,8 +56,9 @@ const LABELS: Record<string, string> = {
   batch: 'Batch or lot',
 }
 
+initializeStorage()
 bootstrap()
-initSampleHashes(path.resolve('samples'))
+persist()
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -63,6 +68,28 @@ const upload = multer({
 const app = express()
 app.use(cookieParser())
 app.use(express.json({ limit: '2mb' }))
+
+// Save before acknowledging an API response. Fail closed on a storage error.
+app.use((req, res, next) => {
+  const end = res.end.bind(res)
+  res.end = ((...args: Parameters<typeof res.end>) => {
+    if (req.path.startsWith('/api/')) {
+      try { persist() }
+      catch {
+        if (!res.headersSent) {
+          res.statusCode = 503
+          res.removeHeader('Content-Length')
+          res.setHeader('Content-Type', 'application/json')
+          return end(JSON.stringify({ detail: 'Storage unavailable. Ask the operator to restore storage before continuing.' }))
+        }
+        res.destroy()
+        return res
+      }
+    }
+    return end(...args)
+  }) as typeof res.end
+  next()
+})
 
 app.use((req: Request, res: Response, next: NextFunction) => {
   const ref = uid().slice(0, 12)
@@ -200,16 +227,21 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
   const check = isValidImage(buf)
   if (!check.ok) throw { status: 422, message: check.error }
   const safeName = path.basename((filename || '').replace(/\\/g, '/')) || 'image.png'
+  let prepared: ReturnType<typeof prepareImage>
+  try { prepared = prepareImage(buf, safeName, rotation, crop) }
+  catch (error) { throw { status: 422, message: error instanceof Error ? error.message : 'Image processing unavailable.' } }
   const key = uid()
-  db.blobs.set(key, buf)
+  const originalKey = uid()
+  db.blobs.set(originalKey, buf)
+  db.blobs.set(key, prepared.display)
   const img: ImageRow = {
     id: uid(),
     analysis_id: a.id,
     filename: safeName,
     panel: panel || 'Other',
     size_bytes: buf.length,
-    media_type: check.mediaType,
-    info: { rotation, crop },
+    media_type: 'image/png',
+    info: { ...prepared.metadata, original_storage_key: originalKey },
     status: 'ready',
     storage_key: key,
     created_at: now(),
@@ -219,7 +251,7 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
   return img
 }
 
-function processAnalysis(a: AnalysisRow) {
+async function processAnalysis(a: AnalysisRow) {
   const photos = analysisImages(a.id)
   if (!photos.length) throw { status: 422, message: 'Add at least one readable image before submitting.' }
   const active = activeRuleSet()
@@ -249,16 +281,26 @@ function processAnalysis(a: AnalysisRow) {
   a.stage = 'Reading panels'
   a.error = ''
   db.heartbeat = now()
+  persist()
 
   const results: OcrResult[] = []
   const notices: string[] = []
   for (const img of photos) {
     const blob = db.blobs.get(img.storage_key) ?? Buffer.alloc(0)
-    const result = recognize(blob, img.id, img.filename)
+    img.status = 'processing'
+    let result: OcrResult
+    try { result = await recognizeImage(blob, img.id, img.info) }
+    catch (error) {
+      img.status = 'failed'
+      a.status = 'failed'
+      a.stage = 'OCR failed'
+      a.error = error instanceof Error ? error.message : 'OCR unavailable. Retry.'
+      a.updated_at = now()
+      return
+    }
     img.status = 'completed'
-    if (result.engine === 'node-preview-stub') {
-      notices.push(`${img.panel} (${img.filename}): Live Tesseract OCR is unavailable in the Node.js preview runtime. Upload a sample image from samples/ or add a reviewer correction.`)
-    } else if (result.lines.length === 0) {
+    persist()
+    if (result.lines.length === 0) {
       notices.push(`No readable text on ${img.panel}. Retake in even light with the label in focus.`)
     }
     if (img.info.crop) {
@@ -425,7 +467,7 @@ function sendErr(res: Response, err: unknown) {
 
 // --- Health & capabilities ---
 app.get('/health', (_req, res) => {
-  res.json({ database: 'in-memory', worker: 'online' })
+  res.json({ database: 'private atomic checkpoint (single process)', worker: 'online' })
 })
 
 app.get('/api/demo', (_req, res) => {
@@ -443,8 +485,24 @@ app.post('/api/demo', (req, res) => {
   res.json(issueSession(user, req, res))
 })
 
-app.post('/api/login', (_req, res) => {
-  res.status(401).json({ detail: 'Password login is disabled in the in-memory preview. Choose a demo role below.' })
+const loginAttempts = new Map<string, { count: number; until: number }>()
+app.post('/api/login', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase()
+  const key = req.ip || 'unknown'
+  const time = Date.now()
+  for (const [id, entry] of loginAttempts) if (entry.until <= time) loginAttempts.delete(id)
+  const attempt = loginAttempts.get(key) || { count: 0, until: time + 15 * 60 * 1000 }
+  if (attempt.count >= 10) return res.status(429).json({ detail: 'Too many sign-in attempts. Try again in 15 minutes.' })
+  attempt.count++
+  loginAttempts.set(key, attempt)
+  const user = Array.from(db.users.values()).find(u => u.email === email && u.active)
+  try {
+    if (!user || !await verifyPassword(String(req.body?.password || ''), user.password_hash)) {
+      return res.status(401).json({ detail: 'Email or password is incorrect.' })
+    }
+    loginAttempts.delete(key)
+    res.json(issueSession(user, req, res))
+  } catch { res.status(503).json({ detail: 'Sign-in unavailable. Try again.' }) }
 })
 
 app.post('/api/logout', (req, res) => {
@@ -479,17 +537,17 @@ app.patch('/api/me', (req, res) => {
 app.get('/api/capabilities', (req, res) => {
   if (!requireUser(req, res)) return
   const active = activeRuleSet()
-  res.json({ version: active?.version ?? null, reviewed: false, scripts: ['English', 'Hindi (Devanagari) · sample fixtures'] })
+  res.json({ version: active?.version ?? null, reviewed: false, scripts: ['English', 'Hindi (Devanagari)'] })
 })
 
 app.get('/api/readiness', (req, res) => {
   if (!requireUser(req, res, ['maintainer'])) return
   res.json({
     items: [
-      { name: 'Worker', status: 'online', details: 'In-process Node.js queue (preview mode)' },
+      { name: 'Worker', status: 'online', details: 'Asynchronous local OCR; interrupted scans become retryable failures on restart.' },
       { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
-      { name: 'Private storage', status: 'In-memory', details: 'Preview storage resets when the container restarts.' },
-      { name: 'OCR engine', status: 'Sample fixtures', details: 'Tesseract is unavailable in Node.js preview; sample images are parsed accurately.' },
+      { name: 'Private storage', status: 'Local checkpoint', details: 'Private atomic checkpoints, single process only. PostgreSQL/MinIO are not connected to this Node runtime.' },
+      { name: 'OCR engine', status: 'Local Tesseract', details: 'Uploads use the shared Python decoder, English/Hindi models and real OCR; failures are reported on the inspection.' },
       { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },
       { name: 'Marketplace', status: 'Sandbox', details: 'No authorised live partner configured.' },
       { name: 'Weighing', status: 'Simulator', details: 'Hardware and reviewed tolerance required.' },
@@ -578,7 +636,7 @@ app.post('/api/india/notes', (req, res) => {
 })
 
 // --- Analyses ---
-app.post('/api/sample', (req, res) => {
+app.post('/api/sample', async (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
   try {
@@ -587,7 +645,7 @@ app.post('/api/sample', (req, res) => {
       const file = path.resolve('samples', `${p}.png`)
       attachImage(a, fs.readFileSync(file), `${p}.png`, p.charAt(0).toUpperCase() + p.slice(1))
     }
-    processAnalysis(a)
+    await processAnalysis(a)
     res.json(detail(a))
   } catch (err) {
     sendErr(res, err)
@@ -636,7 +694,8 @@ app.post('/api/analyses/:id/images', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(422).json({ detail: 'Choose an image file.' })
   try {
     const crop = req.body?.crop ? JSON.parse(String(req.body.crop)) : null
-    const img = attachImage(a, req.file.buffer, req.file.originalname, String(req.body?.panel || 'Other'), Number(req.body?.rotation || 0), Array.isArray(crop) ? crop : null)
+    if (crop !== null && !Array.isArray(crop)) return res.status(422).json({ detail: 'Select a rectangular crop or clear the crop.' })
+    const img = attachImage(a, req.file.buffer, req.file.originalname, String(req.body?.panel || 'Other'), Number(req.body?.rotation || 0), crop)
     res.json(imageData(img))
   } catch (err) {
     sendErr(res, err)
@@ -651,6 +710,7 @@ app.delete('/api/analyses/:aid/images/:iid', (req, res) => {
   const img = db.images.get(req.params.iid)
   if (!img || img.analysis_id !== a.id) return res.status(404).json({ detail: 'Image unavailable.' })
   db.blobs.delete(img.storage_key)
+  if (typeof img.info.original_storage_key === 'string') db.blobs.delete(img.info.original_storage_key)
   db.images.delete(img.id)
   res.json({ removed: true })
 })
@@ -667,21 +727,21 @@ app.get('/api/images/:iid', (req, res) => {
   res.send(blob)
 })
 
-app.post('/api/analyses/:id/submit', (req, res) => {
+app.post('/api/analyses/:id/submit', async (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id, true)
   if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
   if (a.owner_id !== user.id) return res.status(403).json({ detail: 'Only the owner may submit.' })
   try {
-    if (a.status === 'draft') processAnalysis(a)
+    if (a.status === 'draft') await processAnalysis(a)
     res.json(detail(a))
   } catch (err) {
     sendErr(res, err)
   }
 })
 
-app.post('/api/analyses/:id/retry', (req, res) => {
+app.post('/api/analyses/:id/retry', async (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
@@ -689,7 +749,7 @@ app.post('/api/analyses/:id/retry', (req, res) => {
   if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed analyses can be retried.' })
   try {
     a.status = 'draft'
-    processAnalysis(a)
+    await processAnalysis(a)
     res.json(detail(a))
   } catch (err) {
     sendErr(res, err)
@@ -969,7 +1029,7 @@ app.post('/api/batches/validate', upload.single('manifest'), (req, res) => {
   }
 })
 
-app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { name: 'images', maxCount: 100 }]), (req, res) => {
+app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { name: 'images', maxCount: 100 }]), async (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
   const files = req.files as Record<string, Express.Multer.File[]> | undefined
@@ -983,7 +1043,8 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
     const batchId = uid()
     const batchRec: GenericRecord = { id: batchId, owner_id: user.id, kind: 'op_batch', analysis_id: null, unique_key: null, created_at: now(), data: { rows: [] } }
     db.records.set(batchId, batchRec)
-    const children = rows.map((r) => {
+    const children: Array<Record<string, unknown>> = []
+    for (const r of rows) {
       const entry: Record<string, unknown> = { product_key: r.product_key, name: r.name, error: r.error, id: null }
       if (!r.error) {
         try {
@@ -992,14 +1053,16 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
             const f = images[fileIdx]
             attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other')
           })
-          processAnalysis(a)
+          await processAnalysis(a)
           entry.id = a.id
         } catch (err) {
           entry.error = String((err as { message?: string }).message ?? 'Failed to attach image.')
         }
       }
-      return entry
-    })
+      children.push(entry)
+      batchRec.data.rows = children
+      persist()
+    }
     batchRec.data.rows = children
     audit(user.id, 'batch.create', batchId)
     res.json(batchInfo(batchRec))
@@ -1030,7 +1093,7 @@ app.get('/api/batches/:id', (req, res) => {
   res.json(batchInfo(b, Math.max(1, Number(req.query.page || 1))))
 })
 
-app.post('/api/batches/:bid/rows/:aid/:action', (req, res) => {
+app.post('/api/batches/:bid/rows/:aid/:action', async (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
   const b = db.records.get(req.params.bid)
@@ -1042,7 +1105,7 @@ app.post('/api/batches/:bid/rows/:aid/:action', (req, res) => {
   } else {
     if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed jobs can be retried.' })
     a.status = 'draft'
-    processAnalysis(a)
+    await processAnalysis(a)
   }
   res.json({ status: a.status })
 })
@@ -1113,7 +1176,7 @@ app.delete('/api/partner-keys/:id', (req, res) => {
   res.json(tokenDto(rec))
 })
 
-app.post('/api/v1/:mode', upload.array('images', 6), (req, res) => {
+app.post('/api/v1/:mode', upload.array('images', 6), async (req, res) => {
   const scope = req.params.mode === 'prelisting' ? 'prelisting' : 'submit'
   const auth = String(req.headers.authorization || '')
   const m = auth.match(/^Bearer (ls_([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+)$/i)
@@ -1132,7 +1195,7 @@ app.post('/api/v1/:mode', upload.array('images', 6), (req, res) => {
     const imgs = (req.files as Express.Multer.File[]) ?? []
     if (!imgs.length) return res.status(422).json({ detail: 'Provide 1–6 images.' })
     imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
-    processAnalysis(a)
+    await processAnalysis(a)
     rec.data.day = now().slice(0, 10)
     rec.data.used = Number(rec.data.used ?? 0) + 1
     res.json({ id: a.id, status: a.status, mode: 'demo', environment: 'partner sandbox', error: a.error, type: scope, version: a.version, outcome: a.outcome, needs_review: a.needs_review, disclaimer: DISCLAIMER, watermark: WATERMARK, replayed: false })
@@ -1294,7 +1357,10 @@ function complaintDto(r: GenericRecord, a: AnalysisRow, user: User) {
   const state = String(history[history.length - 1]?.status ?? 'Received')
   const options: string[] = []
   if (!['Resolved', 'Duplicate', 'Closed'].includes(state)) {
-    if (['In review', 'Received'].includes(state)) options.push('In review')
+    if (['In review', 'Received'].includes(state)) {
+      if (state === 'Received') options.push('In review')
+      if (r.data.possible_duplicate) options.push('Duplicate')
+    }
     options.push('Investigating')
     if (state !== 'Escalated') options.push('Escalated')
     if (['Investigating', 'Escalated'].includes(state)) options.push('Resolved')
@@ -1336,7 +1402,7 @@ app.get('/api/complaints/:id', (req, res) => {
   res.json(complaintDto(r, a, user))
 })
 
-app.post('/api/complaints', upload.array('images', 6), (req, res) => {
+app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
   const user = requireUser(req, res, ['consumer'])
   if (!user) return
   const imgs = (req.files as Express.Multer.File[]) ?? []
@@ -1344,26 +1410,41 @@ app.post('/api/complaints', upload.array('images', 6), (req, res) => {
   const issue = String(req.body?.issue ?? '').trim()
   if (req.body?.demo !== 'true' && req.body?.demo !== true) return res.status(422).json({ detail: 'Select demonstration screening to submit this private receipt.' })
   if (!imgs.length || !product || !issue) return res.status(422).json({ detail: 'Enter the product and issue, and add one to six photos.' })
+  const region = String(req.body?.region ?? '').trim()
+  if (region && !REGIONS.includes(region)) return res.status(422).json({ detail: 'Choose a listed state or union territory.' })
+  const fingerprint = crypto.createHash('sha256').update(imgs.map(f => crypto.createHash('sha256').update(f.buffer).digest('hex')).sort().join(':')).digest('hex')
+  const requestId = String(req.body?.request_id || uid()).slice(0, 128)
+  const key = `complaint:${user.id}:${requestId}`
+  const requestDigest = digest(JSON.stringify([fingerprint, product, issue, region, String(req.body?.contact || '')]))
+  const previousId = db.uniqueRecords.get(key)
+  const previous = previousId ? db.records.get(previousId) : undefined
+  if (previous) {
+    if (previous.data.request_digest !== requestDigest) return res.status(409).json({ detail: 'This submission key was used for different details. Start a new complaint.' })
+    const saved = db.analyses.get(previous.analysis_id!)!
+    return res.json(complaintDto(previous, saved, user))
+  }
+  const duplicate = Array.from(db.records.values()).find(r => r.kind === 'complaint' && r.owner_id === user.id && r.data.fingerprint === fingerprint)
   const officer = Array.from(db.users.values()).find((u) => u.role === 'inspector' && u.active)
   if (!officer) return res.status(503).json({ detail: 'No active inspector for this desk.' })
   try {
     const a = createAnalysis(user, product, { category: 'Other', origin: 'unknown', mode: 'demo' }, 'complaint')
     a.assigned_id = officer.id
     imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
-    processAnalysis(a)
     const id = uid()
     const created = now()
-    const region = String(req.body?.region ?? '').trim()
     const rec: GenericRecord = {
-      id, owner_id: user.id, kind: 'complaint', analysis_id: a.id, unique_key: null, created_at: created,
+      id, owner_id: user.id, kind: 'complaint', analysis_id: a.id, unique_key: key, created_at: created,
       data: {
         issue, contact: String(req.body?.contact ?? '').trim(), region,
         desk: region ? `${region} review` : 'General review',
         history: [{ status: 'Received', at: created, note: 'Assigned for private review.' }],
-        investigation: [], possible_duplicate: null,
+        investigation: [], possible_duplicate: duplicate?.id || null, fingerprint, request_digest: requestDigest,
       },
     }
     db.records.set(id, rec)
+    db.uniqueRecords.set(key, id)
+    persist()
+    await processAnalysis(a)
     notify(officer.id, 'assignment', 'A private complaint is ready for triage.', `complaint:${id}`, a.id)
     res.status(201).json(complaintDto(rec, a, user))
   } catch (err) {
@@ -1380,13 +1461,24 @@ app.post('/api/complaints/:id/triage', (req, res) => {
   const history = (r.data.history as Array<Record<string, unknown>>) ?? []
   const note = String(req.body?.note ?? '').trim()
   const status = String(req.body?.status ?? '')
-  if (!note || !status) return res.status(422).json({ detail: 'Enter a status and note.' })
+  if (Number(req.body?.revision) !== history.length) return res.status(409).json({ detail: 'This receipt has changed. Refresh before updating its status.' })
+  if (!note || note.length > 2000 || !complaintDto(r, a, user).next_steps.includes(status)) return res.status(422).json({ detail: 'Choose an available status and enter a note (up to 2000 characters).' })
+  if (['Investigating', 'Escalated', 'Resolved'].includes(status) && !String(req.body?.investigation || '').trim()) return res.status(422).json({ detail: 'Record the evidence examined, escalation reason or resolution details.' })
   const at = now()
   const inv = [...((r.data.investigation as Array<Record<string, unknown>>) ?? [])]
   if (req.body?.investigation) inv.push({ status, at, note: String(req.body.investigation).trim() })
-  r.data = { ...r.data, history: [...history, { status, at, note }], investigation: inv }
+  r.data = { ...r.data, history: [...history, { status, at, note }], investigation: inv,
+    ...(status === 'Escalated' ? { desk: 'Escalated · awaiting internal review' } : {}) }
+  audit(user.id, 'complaint.triage', r.id)
   notify(r.owner_id, 'review', `Complaint status updated to ${status}.`, `triage:${r.id}:${history.length}`, a.id)
   res.json(complaintDto(r, a, user))
+})
+
+// Multipart/parser failures must remain structured and must not expose internals.
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof multer.MulterError) return res.status(422).json({ detail: 'Check the upload field, image count and file size, then retry.' })
+  if (err instanceof SyntaxError) return res.status(422).json({ detail: 'Invalid request data. Reload and try again.' })
+  res.status(500).json({ detail: 'Could not complete request. Retry or contact the operator with the trace ID.' })
 })
 
 // --- Serve frontend (Vite middleware in dev, static dist in prod) ---
