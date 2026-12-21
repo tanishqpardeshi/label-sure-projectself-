@@ -23,11 +23,11 @@ export function prepareImage(data: Buffer, filename: string, rotation: number, c
   return { display: Buffer.from(String(result.display), 'base64'), metadata: result.metadata as Record<string, unknown> }
 }
 
-export function recognizeImage(data: Buffer, imageId: string, metadata: Record<string, unknown>): Promise<OcrResult> {
+function runWorker(request: Record<string, unknown>, timeoutMs: number): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const child = spawn(python(), args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] })
     let output = '', bytes = 0
-    const timeout = setTimeout(() => child.kill('SIGKILL'), 45000)
+    const timeout = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
     child.on('error', () => reject(new Error('OCR unavailable. Check Python dependencies and Tesseract, then retry.')))
     child.stdin.on('error', () => { /* exit handler reports failure */ })
     child.stderr.resume() // Never expose subprocess internals or private OCR text in logs.
@@ -38,17 +38,20 @@ export function recognizeImage(data: Buffer, imageId: string, metadata: Record<s
     })
     child.on('close', code => {
       clearTimeout(timeout)
-      try { resolve(decode(output, code === 0) as unknown as OcrResult) } catch (error) { reject(error) }
+      try { resolve(decode(output, code === 0)) } catch (error) { reject(error) }
     })
-    child.stdin.end(JSON.stringify({ operation: 'recognize', data: data.toString('base64'), image_id: imageId, metadata }))
+    child.stdin.end(JSON.stringify(request))
   })
 }
 
-export function renderSnapshotPdf(snapshot: Record<string, unknown>, images: Record<string, string>): Buffer {
-  const child = spawnSync(python(), args, {
-    cwd: root, input: JSON.stringify({ operation: 'report', snapshot, images }),
-    encoding: 'utf8', timeout: 30000, maxBuffer: limit,
-  })
-  const result = decode(child.stdout || '', child.status === 0)
-  return Buffer.from(String(result.pdf), 'base64')
+export async function recognizeImage(data: Buffer, imageId: string, metadata: Record<string, unknown>): Promise<OcrResult> {
+  const result = await runWorker({ operation: 'recognize', data: data.toString('base64'), image_id: imageId, metadata }, 45000)
+  return result as unknown as OcrResult
+}
+
+export async function renderSnapshotPdf(snapshot: Record<string, unknown>, images: Record<string, string>) {
+  const result = await runWorker({ operation: 'report', snapshot, images }, 30000)
+  const bytes = Buffer.from(String(result.pdf), 'base64')
+  if (bytes.subarray(0, 5).toString() !== '%PDF-' || !bytes.subarray(-32).includes('%%EOF')) throw Error('Incomplete PDF')
+  return bytes
 }

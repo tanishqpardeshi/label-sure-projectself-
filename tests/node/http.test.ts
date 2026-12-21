@@ -10,7 +10,7 @@ import test from 'node:test'
 test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 60000 }, async () => {
   fs.mkdirSync('.local', { recursive: true })
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
-  const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', LABELSURE_STORAGE: 'local', NODE_ENV: 'test' }
+  const env = { ...process.env, LABELSURE_NODE_DATA: directory, ENABLE_DEMO_ACCOUNTS: 'false', LABELSURE_DEMO: '1', LABELSURE_STORAGE: 'local', NODE_ENV: 'test' }
   const password = 'synthetic-test-password-only'
   for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
@@ -58,7 +58,11 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
   try {
     await start({ COMPLAINT_ROUTES: JSON.stringify({ '*': 'officer@test.invalid' }), COMPLAINT_ESCALATIONS: JSON.stringify({ '*': 'supervisor@test.invalid' }) })
     assert.equal((await request('/api/demo', '', { role: 'maintainer' })).status, 404)
-    assert.equal((await request('/api/login', '', { email: 'maker@test.invalid', password: 'wrong' })).status, 401)
+    for (const email of ['maker@test.invalid', 'absent@test.invalid']) {
+      const failure = await request('/api/login', '', { email, password: 'wrong' })
+      assert.equal(failure.status, 401)
+      assert.equal((await failure.json()).detail, 'Email or password is incorrect.')
+    }
     const maker = await login('maker@test.invalid')
     const other = await login('other@test.invalid')
     const consumer = await login('consumer@test.invalid')
@@ -140,7 +144,10 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     const inspected = spawnSync('.venv/bin/python', ['-c', 'import sys,io,json; from pypdf import PdfReader; r=PdfReader(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({"text":"\\n".join(p.extract_text() for p in r.pages),"images":sum(len(p.images) for p in r.pages)}))'], { input: pdfBytes, encoding: 'utf8' })
     assert.equal(inspected.status, 0, inspected.stderr)
     const contents = JSON.parse(inspected.stdout)
-    assert.ok(contents.text.includes(sample.id))
+    for (const value of [sample.id, sampleReport.completed_at, 'DEMO v' + sampleReport.version,
+      sampleReport.outcome, 'Test citation', sampleReport.disclaimer]) {
+      assert.ok(contents.text.replace(/\s+/g,' ').includes(value), value)
+    }
     assert.ok(contents.text.includes('120 g'))
     assert.ok(contents.text.includes('India reference checklist'))
     assert.ok(contents.images > 0)

@@ -42,6 +42,7 @@ export const REGIONS = TILES.map((t) => t[1]).sort()
 
 export const DEFAULT_PERSPECTIVE: Record<string, string> = {
   manufacturer: 'Manufacturer',
+  msme: 'MSME',
   consumer: 'Consumer',
   inspector: 'Legal Metrology Inspector',
   maintainer: 'Administrator',
@@ -49,7 +50,6 @@ export const DEFAULT_PERSPECTIVE: Record<string, string> = {
 
 export const VIEWS = [
   ...Object.values(DEFAULT_PERSPECTIVE),
-  'MSME',
   'Packer',
   'Importer',
   'E-commerce seller',

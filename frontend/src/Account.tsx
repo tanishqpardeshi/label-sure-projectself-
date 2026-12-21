@@ -25,7 +25,7 @@ export function Notifications({alerts,error,refresh}:{alerts?:Alert[];error?:str
   </section>
 }
 function IndiaPreferences({user}:{user:User}){
-  const {data,error,refresh}=useData<{preferences:{perspective:string}}>('/india')
+  const {data,error,refresh,loading}=useData<{preferences:{perspective:string}}>('/india',0,10000)
   const [choice,setChoice]=useState('')
   const [state,setState]=useState<'idle'|'pending'|'saved'>('idle')
   const [failure,setFailure]=useState('')
@@ -42,7 +42,8 @@ function IndiaPreferences({user}:{user:User}){
     <h2 className="row"><BookOpen size={20}/>India rules</h2>
     <p className="muted">Choose which guidance you see. Your account permissions stay the same.</p>
     {error&&<div className="error" role="alert">{error} <button type="button" className="btn small" onClick={refresh}>Retry</button></div>}
-    {data&&<>
+    {!loading&&!error&&<>
+      {!data?.preferences?.perspective&&<p role="status">No preference saved. Choose a perspective below.</p>}
       <label>Guidance perspective
         <select value={perspective} disabled={state==='pending'} onChange={e=>{setChoice(e.target.value);setState('idle');setFailure('')}}>
           {PERSPECTIVES.map(p=><option key={p}>{p}</option>)}
@@ -53,7 +54,7 @@ function IndiaPreferences({user}:{user:User}){
         <a className="row" href="#india">India rules & preferences <ArrowUpRight size={16}/></a>
       </div>
     </>}
-    {!data&&!error&&<p role="status">Loading preferences…</p>}
+    {loading&&<p role="status">Loading preferences…</p>}
     {failure&&<p role="alert" className="error">{failure}</p>}
     {state==='saved'&&<p role="status" className="notice">Guidance preference saved.</p>}
   </form>

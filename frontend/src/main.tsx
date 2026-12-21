@@ -28,6 +28,7 @@ const routes = {
 } as const
 type Tab=keyof typeof routes
 const nav:Record<User['role'],Tab[]>={
+  msme:['workspace','batches','analytics','partners','india'],
   manufacturer:['workspace','batches','analytics','partners','india'],
   inspector:['workspace','review','batches','analytics','partners','complaints','india'],
   consumer:['complaints','india'],
@@ -50,7 +51,6 @@ function App(){
     return ()=>window.removeEventListener('session-expired',expired)
   },[])
   function handleLogin(nextUser:User){
-    if(location.hash) location.hash=''
     setUser(nextUser)
   }
   if(user===undefined)return <Loading/>
@@ -68,6 +68,12 @@ function Shell({user,setUser,signOut}:{user:User;setUser:(u:User)=>void;signOut:
   const tabs=nav[user.role]
   const [raw,id]=hash.replace(/^#\/?/,'').split('/')
   const page=(!raw||raw==='home')?tabs[0]:raw
+  useEffect(()=>{
+    if(!raw||raw==='home'){
+      history.replaceState(null,'','#'+page)
+      setHash(location.hash)
+    }
+  },[raw,page])
   const isStaff=tabs.includes('workspace')
 
   useEffect(()=>{

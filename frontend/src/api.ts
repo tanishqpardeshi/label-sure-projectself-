@@ -3,9 +3,9 @@ export const ORIGINS = ['domestic', 'imported', 'unknown']
 export const DISCLAIMER = 'Preliminary screening of selected label declarations only. This report does not certify compliance, provide legal advice, impose penalties or replace an authorised review.'
 export const DEMO = 'DEMO RULES — illustrative checks only'
 
-export type Role = 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
+export type Role = 'msme' | 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
 export const roleNames:Record<Role,string>={
-  manufacturer:'Manufacturer',inspector:'Legal Metrology Inspector',maintainer:'Administrator',consumer:'Consumer'
+  msme:'MSME',manufacturer:'Manufacturer',inspector:'Legal Metrology Inspector',maintainer:'Administrator',consumer:'Consumer'
 }
 export const PERSPECTIVES = [
   'Manufacturer','MSME','Consumer','Legal Metrology Inspector','Administrator',

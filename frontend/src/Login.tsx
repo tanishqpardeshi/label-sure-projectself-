@@ -54,7 +54,7 @@ export function Pack(){
 const roles = [
   {role: 'consumer', title: 'Consumer', desc: 'Scan a label, check evidence, or report an issue', Icon: ShoppingBag, featured: true},
   {role: 'manufacturer', title: 'Manufacturer', desc: 'Review package panels before dispatch', Icon: Factory, featured: false},
-  {role: 'manufacturer', title: 'MSME', desc: 'Check small-batch declarations and MRP', Icon: Store, featured: false},
+  {role: 'msme', title: 'MSME', desc: 'Check small-batch declarations and MRP', Icon: Store, featured: false},
   {role: 'inspector', title: 'Legal Metrology Inspector', desc: 'Open the Needs review queue and flag cases', Icon: ClipboardCheck, featured: false},
   {role: 'maintainer', title: 'Administrator', desc: 'Manage rule versions and reference notes', Icon: ShieldCheck, featured: false},
 ] as const
@@ -67,13 +67,20 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
   const emailRef=useRef<HTMLInputElement>(null)
   useEffect(()=>{api('/demo').then(d=>{setDemo(d.enabled);setOidc(d.oidc)}).catch(()=>setDemo(false))},[])
 
-  async function signIn(role?:Role, event?:FormEvent<HTMLFormElement>, msme=false){
+  async function signIn(role?:Role, event?:FormEvent<HTMLFormElement>){
     event?.preventDefault()
     if(busy) return
     setBusy(true);setError('')
     try {
-      const credentials=event?Object.fromEntries(new FormData(event.currentTarget)):
-        role==='manufacturer'?{role,msme}:{role}
+      const credentials=event?Object.fromEntries(new FormData(event.currentTarget)):{role}
+      if(event){
+        const invalid=event.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+        if(invalid){
+          setError(invalid.name==='email'?'Enter a valid email address.':'Enter your password.')
+          invalid.focus()
+          return
+        }
+      }
       onLogin(await post<User>(role?'/demo':'/login',credentials))
     }catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
@@ -82,7 +89,7 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
   function handleRoleChoice(role:Role, title:string){
     setSelectedRole(title)
     if(demo){
-      void signIn(role,undefined,title==='MSME')
+      void signIn(role)
     }else{
       emailRef.current?.focus()
     }
@@ -160,21 +167,21 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
             <h2 id="signin-heading">Sign in with email</h2>
             <p className="muted">{selectedRole ? `Continuing as ${selectedRole}` : 'Access your saved inspections and reports.'}</p>
           </div>
-          <form onSubmit={e=>signIn(undefined,e)} className="stack">
+          <form noValidate onSubmit={e=>signIn(undefined,e)} className="stack">
             <label>Email address
               <span className="input-icon">
                 <Mail/>
-                <input ref={emailRef} name="email" type="email" required autoComplete="username" placeholder="name@company.com"/>
+                <input ref={emailRef} name="email" aria-describedby={error?'login-error':undefined} type="email" required autoComplete="username" placeholder="name@company.com"/>
               </span>
             </label>
             <label>Password
               <span className="input-icon">
                 <KeyRound/>
-                <input name="password" type={show?'text':'password'} autoComplete="current-password" required placeholder="Enter your password"/>
+                <input name="password" aria-describedby={error?'login-error':undefined} type={show?'text':'password'} autoComplete="current-password" required placeholder="Enter your password"/>
                 <button type="button" className="icon-btn" onClick={()=>setShow(!show)} aria-label={show?'Hide password':'Show password'}>{show?<EyeOff/>:<Eye/>}</button>
               </span>
             </label>
-            {error && <div role="alert" className="error">{error}</div>}
+            {error && <div id="login-error" role="alert" className="error">{error}</div>}
             <button className="btn primary" disabled={busy}>Sign in <ArrowRight/></button>
             {oidc && <a className="btn" href="/api/oidc"><ShieldCheck/> Sign in with organisation</a>}
           </form>

@@ -1,5 +1,10 @@
 import type { RequestHandler } from 'express'
 
+export function demoAccounts(env: NodeJS.ProcessEnv) {
+  const value = env.ENABLE_DEMO_ACCOUNTS ?? env.LABELSURE_DEMO
+  return value === '1' || value === 'true'
+}
+
 export function validateEnvironment(env: NodeJS.ProcessEnv) {
   const production = env.NODE_ENV === 'production'
   const remote = env.LABELSURE_STORAGE === 'postgres-s3'
@@ -16,11 +21,11 @@ export function validateEnvironment(env: NodeJS.ProcessEnv) {
       throw Error('Invalid storage URL or missing verified TLS')
   }
   if (!production) return
-  if (env.LABELSURE_DEMO !== '0' || env.COOKIE_SECURE !== 'true' ||
+  if (!['0','false'].includes(env.ENABLE_DEMO_ACCOUNTS ?? env.LABELSURE_DEMO ?? '') || env.COOKIE_SECURE !== 'true' ||
       !env.APP_ORIGIN?.startsWith('https://') || new URL(env.APP_ORIGIN).origin !== env.APP_ORIGIN ||
       (env.SESSION_SECRET?.trim().length ?? 0) < 32 ||
       !/^[1-9]\d*$/.test(env.SESSION_TTL_SECONDS || '') || Number(env.SESSION_TTL_SECONDS) > 86400)
-    throw Error('Check LABELSURE_DEMO, COOKIE_SECURE, APP_ORIGIN, SESSION_SECRET and SESSION_TTL_SECONDS')
+    throw Error('Check ENABLE_DEMO_ACCOUNTS, COOKIE_SECURE, APP_ORIGIN, SESSION_SECRET and SESSION_TTL_SECONDS')
 }
 
 // Same-origin browser deployment. No cross-origin credentials or wildcard CORS.

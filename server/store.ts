@@ -1,4 +1,4 @@
-import { validateEnvironment } from './security.ts'
+import { demoAccounts, validateEnvironment } from './security.ts'
 import crypto from 'node:crypto'
 import { connectRemote } from './remote.ts'
 import path from 'node:path'
@@ -6,9 +6,9 @@ import { openCheckpoint } from './persistence.ts'
 import { demoPack, validatePack } from './engine.ts'
 import type { Pack } from './engine.ts'
 
-export type Role = 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
-export const ROLES: Role[] = ['manufacturer', 'inspector', 'maintainer', 'consumer']
-export const NAMES = ['Aarav Mehta', 'Mira Rao', 'Dev Shah', 'Asha Nair']
+export type Role = 'manufacturer' | 'inspector' | 'maintainer' | 'consumer' | 'msme'
+export const ROLES: Role[] = ['manufacturer', 'inspector', 'maintainer', 'consumer', 'msme']
+export const NAMES = ['Aarav Mehta', 'Mira Rao', 'Dev Shah', 'Asha Nair', 'Neha Shah']
 
 export interface User {
   id: string
@@ -189,7 +189,7 @@ export function bootstrap() {
       published_at: now(),
     })
   }
-  const demoEnabled = process.env.LABELSURE_DEMO === '1'
+  const demoEnabled = demoAccounts(process.env)
   if (demoEnabled) {
     ROLES.forEach((role, idx) => {
       const email = `${role}@demo.invalid`

@@ -1,6 +1,6 @@
 import { integrationStatus } from './server/integrations.ts'
 import { WriteConflict } from './server/remote.ts'
-import { apiGuard } from './server/security.ts'
+import { apiGuard, demoAccounts } from './server/security.ts'
 import { ROLES } from './server/store.ts'
 import { verifyPassword } from './server/auth.ts'
 import { prepareImage, recognizeImage } from './server/ocr.ts'
@@ -42,7 +42,8 @@ import type { AnalysisRow, FlagRow, GenericRecord, ImageRow, Role, RuleSetRow, U
 import { compareCodes, extractFields, isValidImage, parseNutrition } from './server/vision.ts'
 import type { OcrResult } from './server/vision.ts'
 
-const DEMO_ENABLED = process.env.LABELSURE_DEMO === '1'
+const SCAN_ROLES: Role[] = ['manufacturer', 'msme', 'inspector']
+const DEMO_ENABLED = demoAccounts(process.env)
 const MAX_IMAGES = Number(process.env.MAX_IMAGES || 6)
 const MAX_IMAGE_BYTES = Number(process.env.MAX_IMAGE_BYTES || 10485760)
 const REGION_MIN_COUNT = Math.max(3, Number(process.env.REGION_MIN_COUNT || 5))
@@ -314,7 +315,7 @@ async function processAnalysis(a: AnalysisRow) {
     ...a.context,
     perspective: prefs.perspective,
     package: a.context.package || prefs.package,
-    online: a.context.online ?? (prefs.online || a.context.source === 'partner sandbox'),
+    online: a.context.sales_channel === 'unknown' ? null : a.context.online ?? (prefs.online || a.context.source === 'partner sandbox'),
     guidance_version: 'IN-1',
     reference_notes: indiaHistory().filter(
       (n) =>
@@ -538,9 +539,6 @@ app.post('/api/demo', (req, res) => {
   const role = String(req.body?.role || '')
   const user = Array.from(db.users.values()).find((u) => u.role === role && u.email === `${role}@demo.invalid`)
   if (!user || !enabled(user)) return res.status(403).json({ detail: 'This demonstration identity is unavailable.' })
-  if (role === 'manufacturer' && typeof req.body?.msme === 'boolean') {
-    setIndiaPrefs(user, { perspective: req.body.msme ? 'MSME' : 'Manufacturer' })
-  }
   res.json(issueSession(user, req, res))
 })
 
@@ -556,7 +554,8 @@ app.post('/api/login', async (req, res) => {
   loginAttempts.set(key, attempt)
   const user = Array.from(db.users.values()).find(u => u.email === email && enabled(u))
   try {
-    if (!user || !await verifyPassword(String(req.body?.password || ''), user.password_hash)) {
+    const valid = await verifyPassword(String(req.body?.password || ''), user?.password_hash)
+    if (!user || !valid) {
       return res.status(401).json({ detail: 'Email or password is incorrect.' })
     }
     loginAttempts.delete(key)
@@ -733,7 +732,7 @@ app.post('/api/india/notes/:id/review', (req, res) => {
 
 // --- Analyses ---
 app.post('/api/sample', async (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   try {
     const a = createAnalysis(user, 'Classic salted potato chips', { category: 'Food', origin: 'domestic' })
@@ -749,7 +748,7 @@ app.post('/api/sample', async (req, res) => {
 })
 
 app.post('/api/analyses', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const ctx = (req.body?.context ?? {}) as Record<string, unknown>
   if (ctx.date !== undefined && !calendarDate(ctx.date)) return res.status(422).json({ detail: 'Choose a valid analysis date.' })
@@ -760,7 +759,7 @@ app.post('/api/analyses', (req, res) => {
 })
 
 app.get('/api/analyses', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const q = String(req.query.q ?? '').toLowerCase()
   const status = String(req.query.status ?? '')
@@ -784,7 +783,7 @@ app.get('/api/analyses/:id', (req, res) => {
 })
 
 app.post('/api/analyses/:id/images', upload.single('file'), (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id, true)
   if (!a || a.owner_id !== user.id || a.status !== 'draft') return res.status(409).json({ detail: 'Only your unsubmitted draft can be changed.' })
@@ -800,7 +799,7 @@ app.post('/api/analyses/:id/images', upload.single('file'), (req, res) => {
 })
 
 app.delete('/api/analyses/:aid/images/:iid', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.aid, true)
   if (!a || a.owner_id !== user.id || a.status !== 'draft') return res.status(409).json({ detail: 'Only your unsubmitted draft can be changed.' })
@@ -825,7 +824,7 @@ app.get('/api/images/:iid', (req, res) => {
 })
 
 app.post('/api/analyses/:id/submit', async (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id, true)
   if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
@@ -856,7 +855,7 @@ app.post('/api/analyses/:id/retry', async (req, res) => {
 })
 
 app.post('/api/analyses/:id/rescan', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const parent = accessibleAnalysis(user, req.params.id, true)
   if (!parent) return res.status(404).json({ detail: 'Record unavailable.' })
@@ -865,13 +864,14 @@ app.post('/api/analyses/:id/rescan', (req, res) => {
   res.json(detail(a))
 })
 
-app.get('/api/analyses/:id/report.:ext', (req, res) => {
+app.get('/api/analyses/:id/report.:ext', async (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
   if (!a.snapshot) return res.status(409).json({ detail: 'Wait for the report to finish.' })
   const ext = req.params.ext
+  if (!['pdf','json'].includes(ext)) return res.status(404).json({ detail: 'Unsupported format.' })
   res.setHeader('Content-Disposition', `attachment; filename="LabelSure-${a.id}.${ext}"`)
   if (ext === 'json') return res.json(a.snapshot)
   if (ext === 'pdf') {
@@ -884,8 +884,9 @@ app.get('/api/analyses/:id/report.:ext', (req, res) => {
         const blob = db.blobs.get(image.storage_key)
         if (blob) images[image.id] = blob.toString('base64')
       }
-      pdf = renderReportPdf(a.snapshot, images)
+      pdf = await renderReportPdf(a.snapshot, images)
     } catch {
+      res.removeHeader('Content-Disposition')
       return res.status(503).json({ detail: 'PDF export unavailable. Your saved report is intact. Retry or ask the operator to check Python and Noto fonts.' })
     }
     res.setHeader('Content-Type', 'application/pdf')
@@ -896,12 +897,12 @@ app.get('/api/analyses/:id/report.:ext', (req, res) => {
 
 // --- Review & inspectors ---
 app.get('/api/inspectors', (req, res) => {
-  if (!requireUser(req, res, ['manufacturer', 'inspector'])) return
+  if (!requireUser(req, res, SCAN_ROLES)) return
   res.json(Array.from(db.users.values()).filter((u) => u.role === 'inspector' && u.active).map((u) => ({ id: u.id, name: u.name })))
 })
 
 app.post('/api/analyses/:id/assign', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id, true)
   if (!a || a.status !== 'completed' || !a.snapshot) return res.status(409).json({ detail: 'Finish processing before starting review.' })
@@ -951,7 +952,7 @@ function validateCorrection(body: Record<string, unknown>, snapshot: Record<stri
 }
 
 app.post('/api/analyses/:id/flags', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id, true)
   if (!a || a.status !== 'completed' || !a.snapshot) return res.status(409).json({ detail: 'Finish processing before starting review.' })
@@ -1129,7 +1130,7 @@ app.post('/api/rules/:version/publish', (req, res) => {
 
 // --- Batches ---
 app.post('/api/batches/validate', upload.single('manifest'), (req, res) => {
-  if (!requireUser(req, res, ['manufacturer', 'inspector'])) return
+  if (!requireUser(req, res, SCAN_ROLES)) return
   if (!req.file) return res.status(422).json({ detail: 'Upload a CSV manifest.' })
   const rawPaths = req.body?.paths
   const paths = Array.isArray(rawPaths) ? rawPaths.map(String) : rawPaths ? [String(rawPaths)] : []
@@ -1141,7 +1142,7 @@ app.post('/api/batches/validate', upload.single('manifest'), (req, res) => {
 })
 
 app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { name: 'images', maxCount: 100 }]), async (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const files = req.files as Record<string, Express.Multer.File[]> | undefined
   const manifest = files?.manifest?.[0]
@@ -1184,7 +1185,7 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
 })
 
 app.get('/api/batches', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const page = Math.max(1, Number(req.query.page || 1))
   const list = Array.from(db.records.values())
@@ -1198,7 +1199,7 @@ app.get('/api/batches', (req, res) => {
 })
 
 app.get('/api/batches/:id', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const b = db.records.get(req.params.id)
   if (!b || b.owner_id !== user.id || b.kind !== 'op_batch') return res.status(404).json({ detail: 'Record unavailable.' })
@@ -1206,7 +1207,7 @@ app.get('/api/batches/:id', (req, res) => {
 })
 
 app.post('/api/batches/:bid/rows/:aid/:action', async (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const b = db.records.get(req.params.bid)
   const a = db.analyses.get(req.params.aid)
@@ -1227,7 +1228,7 @@ app.post('/api/batches/:bid/rows/:aid/:action', async (req, res) => {
 })
 
 app.get('/api/batches/:id/summary.csv', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const b = db.records.get(req.params.id)
   if (!b || b.owner_id !== user.id || b.kind !== 'op_batch') return res.status(404).json({ detail: 'Record unavailable.' })
@@ -1256,7 +1257,7 @@ function tokenDto(r: GenericRecord) {
 }
 
 app.get('/api/partner-keys', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const items = Array.from(db.records.values())
     .filter((r) => r.kind === 'op_token' && r.owner_id === user.id)
@@ -1266,7 +1267,7 @@ app.get('/api/partner-keys', (req, res) => {
 })
 
 app.post('/api/partner-keys', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const label = String(req.body?.label ?? '').trim()
   const scopes = Array.isArray(req.body?.scopes) ? req.body.scopes.filter((s: string) => ['submit', 'status', 'report', 'prelisting'].includes(s)) : []
@@ -1284,7 +1285,7 @@ app.post('/api/partner-keys', (req, res) => {
 })
 
 app.delete('/api/partner-keys/:id', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const rec = db.records.get(req.params.id)
   if (!rec || rec.owner_id !== user.id || rec.kind !== 'op_token') return res.status(404).json({ detail: 'Record unavailable.' })
@@ -1303,7 +1304,7 @@ app.post('/api/v1/:mode', upload.array('images', 6), async (req, res) => {
   }
   if (!(rec.data.scopes as string[]).includes(scope)) return res.status(403).json({ detail: `Token lacks ${scope} scope.` })
   const user = db.users.get(rec.owner_id)
-  if (!user || !enabled(user) || !['manufacturer','inspector'].includes(user.role) ||
+  if (!user || !enabled(user) || !SCAN_ROLES.includes(user.role) ||
       typeof rec.data.expires !== 'string' || rec.data.expires < now().slice(0,10))
     return res.status(403).json({ detail: 'Partner access denied.' })
   try {
@@ -1325,7 +1326,7 @@ app.post('/api/v1/:mode', upload.array('images', 6), async (req, res) => {
 
 // --- Analytics ---
 app.get('/api/analytics', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector', 'maintainer'])
+  const user = requireUser(req, res, ['manufacturer', 'msme', 'inspector', 'maintainer'])
   if (!user) return
   const aggregateOnly = user.role === 'maintainer'
   const category = String(req.query.category ?? '')
@@ -1413,7 +1414,7 @@ app.get('/api/analytics', (req, res) => {
 
 // --- Nutrition & scale simulator ---
 app.get('/api/nutrition/:id', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
@@ -1426,7 +1427,7 @@ app.get('/api/nutrition/:id', (req, res) => {
 })
 
 app.get('/api/scale/:id', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
@@ -1438,7 +1439,7 @@ app.get('/api/scale/:id', (req, res) => {
 })
 
 app.post('/api/scale/:id', (req, res) => {
-  const user = requireUser(req, res, ['manufacturer', 'inspector'])
+  const user = requireUser(req, res, SCAN_ROLES)
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
@@ -1560,10 +1561,21 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
       (region && !consent(req.body.location_consent))) {
     return res.status(422).json({ detail: 'Remove optional details or consent to sharing them with the assigned officer.' })
   }
+  const package_type = String(req.body.package_type || 'Unknown')
+  const category = String(req.body.category || 'Unknown')
+  const origin = String(req.body.origin || 'unknown')
+  const sales_channel = String(req.body.sales_channel || 'unknown')
+  const claimed_exception = String(req.body.claimed_exception || '').trim()
+  if (!PACKAGES.includes(package_type) || !['Food','Beverages','Personal care','Household','Cosmetics','Electronics','Other','Unknown'].includes(category) ||
+      !['domestic','imported','unknown'].includes(origin) || !['online','offline','unknown'].includes(sales_channel) || claimed_exception.length > 120)
+    return res.status(422).json({ detail: 'Check package type, category, origin, sales channel and exception.' })
+  const context = { package_type, category, origin, sales_channel, claimed_exception, region,
+    package: package_type, online: sales_channel === 'unknown' ? null : sales_channel === 'online',
+    exception: claimed_exception, mode: 'demo' }
   const fingerprint = crypto.createHash('sha256').update(imgs.map(f => crypto.createHash('sha256').update(f.buffer).digest('hex')).sort().join(':')).digest('hex')
   const requestId = String(req.body?.request_id || uid()).slice(0, 128)
   const key = `complaint:${user.id}:${requestId}`
-  const requestDigest = digest(JSON.stringify([fingerprint, product, issue, region, String(req.body?.contact || '')]))
+  const requestDigest = digest(JSON.stringify([fingerprint, product, issue, region, String(req.body?.contact || ''), context]))
   const previousId = db.uniqueRecords.get(key)
   const previous = previousId ? db.records.get(previousId) : undefined
   if (previous) {
@@ -1575,7 +1587,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
   const officer = complaintOfficer(region)
   if (!officer) return res.status(503).json({ detail: 'No active inspector for this desk.' })
   try {
-    const a = createAnalysis(user, product, { category: 'Other', origin: 'unknown', mode: 'demo' }, 'complaint')
+    const a = createAnalysis(user, product, context, 'complaint')
     a.assigned_id = officer.id
     imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
     const id = uid()

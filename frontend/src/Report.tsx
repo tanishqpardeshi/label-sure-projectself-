@@ -500,19 +500,23 @@ function Codes({ report, show }: { report: Snapshot; show: Show }) {
 function Exports({ id }: { id: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [retry,setRetry] = useState<'pdf'|'json'>('pdf')
   async function download(format: 'pdf' | 'json') {
     setError('')
     setBusy(format)
+    setRetry(format)
     try {
       const response = await fetch('/api/analyses/' + encodeURIComponent(id) + '/report.' + format,
-        { headers: { 'X-LabelSure':'1' }, cache:'no-store' })
+        { headers: { 'X-LabelSure':'1' }, cache:'no-store', signal:AbortSignal.timeout(35000) })
       if (!response.ok || !response.headers.get('content-type')?.includes('application/' + format)) throw new Error()
       const blob = await response.blob()
-      if (!blob.size) throw new Error()
+      if (!blob.size || (format==='pdf' ? await blob.slice(0,5).text()!=='%PDF-' : JSON.parse(await blob.text()).id!==id)) throw new Error()
       const anchor = document.createElement('a')
       anchor.href = URL.createObjectURL(blob)
       anchor.download = 'LabelSure-' + id + '.' + format
+      document.body.append(anchor)
       anchor.click()
+      anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000)
     } catch {
       setError('Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
@@ -527,7 +531,7 @@ function Exports({ id }: { id: string }) {
     <button className="btn" disabled={!!busy} onClick={() => download('json')}>
       <FileJson size={17}/>{busy === 'json' ? 'Preparing…' : 'JSON'}
     </button>
-    {error && <span className="error" role="alert">{error}</span>}
+    {error && <div className="error rv-export-error" role="alert">{error} <button className="btn small" onClick={()=>download(retry)}>Retry {retry.toUpperCase()}</button></div>}
   </div>
 }
 
@@ -538,7 +542,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
   const [selected, setSelected] = useState<Region | null>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const tools = useRef<HTMLDivElement>(null)
-  const editable = analysis.kind !== 'complaint' && ['manufacturer','inspector'].includes(user.role)
+  const editable = analysis.kind !== 'complaint' && ['manufacturer','msme','inspector'].includes(user.role)
   const tabs = ['Checks', 'Fields', 'Codes', ...(editable ? ['Review'] : [])]
   const c = report.context
   const rev = report.revision
@@ -559,7 +563,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
 
   return <div className="rv">
     <div className="rv-spread">
-      <button className="rv-link" onClick={()=>go(analysis.kind === 'complaint' ? 'complaints' : 'home')}>
+      <button className="rv-link" onClick={()=>go(analysis.kind === 'complaint' ? 'complaints' : 'workspace')}>
         <ArrowLeft size={16}/>{analysis.kind === 'complaint' ? 'Scan & complaints' : 'Workspace'}
       </button>
       {editable && <button className="rv-link" onClick={()=>go('new',report.id)}><RotateCcw size={15}/>Retake / rescan</button>}
