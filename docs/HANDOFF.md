@@ -68,3 +68,7 @@ Run npm test, npm run lint, npm run build, then python tests/node/pilot_browser.
 Administrators set a window of 1–3650 days in #privacy. No expiry is configured by default. Expiry identifies records for manual confirmation. Deletion includes linked revisions, complaints, flags and unshared evidence. Audit events stay. Confirm retention obligations and backup policy before use.
 
 Remote readers and writers now take a session advisory lock during checkpoint I/O. Upgrade all writers together. Use a private unversioned bucket with GetBucketVersioning, DeleteObject and HEAD access (including permission to distinguish absent keys). A failed removal after SQL commit leaves pending keys in #privacy for retry. Test with real PostgreSQL and MinIO before rollout, including failed deletes, concurrent uploads of identical evidence and restore. This does not purge backups or historical object versions.
+
+## Verification suite
+
+Run `bash scripts/verify.sh` from a provisioned checkout with Node 24, root npm dependencies, Python dependencies in .venv, Tesseract and Noto fonts. The invoking Python needs Playwright and Chromium (optional CHROMIUM_PATH). The workflow uses disposable data and scans tracked files, built assets and generated reports. Run `.venv/bin/python tests/node/benchmark.py` separately for six waves of five concurrent single-product uploads with real OCR. Timings include local HTTP transfer and are specific to synthetic panels. Live service validation requires separate disposable credentials.

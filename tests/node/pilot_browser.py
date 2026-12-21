@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
     try:
         assert server.stdout.readline()
         with sync_playwright() as pw:
-            exercise(pw.chromium.launch(executable_path="/usr/bin/chromium"), "http://127.0.0.1:"+port)
+            exercise(pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH", "/usr/bin/chromium")), "http://127.0.0.1:"+port)
     finally:
         server.terminate()
         server.wait()

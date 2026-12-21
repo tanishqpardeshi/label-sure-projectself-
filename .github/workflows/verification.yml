@@ -1,0 +1,29 @@
+name: LabelSure verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr fonts-noto-core
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          npm ci
+      - name: Run tests, benchmark and confidentiality checks
+        run: |
+          export CHROMIUM_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          bash scripts/verify.sh

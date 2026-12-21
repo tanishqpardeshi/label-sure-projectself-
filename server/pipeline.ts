@@ -13,7 +13,7 @@ export function failRun(a: AnalysisRow,stage:string,message:string) {
   transition(a,'failed',stage)
   a.error=message
   a.snapshot=null
-  a.outcome=''
+  a.outcome='Unverified'
   a.needs_review=true
 }
 
@@ -21,6 +21,7 @@ export async function runPipeline(a:AnalysisRow,save:()=>Promise<void>,process:(
   if (a.status!=='draft' && a.status!=='failed') return
   a.attempts=(a.attempts??0)+1
   a.error=''
+  a.outcome=''
   transition(a,'queued','Waiting for processing')
   try {
     await save()

@@ -1,7 +1,5 @@
 # LabelSure · From Package Label to Proof
 
-Team 26_CODE CARTEL • SIH26034
-
 LabelSure reads multiple photos of one package, links declarations to printed regions, and saves an inspection report. The bundled checks are synthetic. **Use sample data only in the shared demo.** Anyone with access to that demo can switch among its four pre-provisioned identities.
 
 ## Run locally

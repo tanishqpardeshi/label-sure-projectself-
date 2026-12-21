@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto'
 import {deserialize,serialize} from 'node:v8'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -8,11 +9,11 @@ import net from 'node:net'
 import test from 'node:test'
 
 // Exercise the actual Node server with secure login, private data and real OCR.
-test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 60000 }, async () => {
+test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 120000 }, async () => {
   fs.mkdirSync('.local', { recursive: true })
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
   const env = { ...process.env, LABELSURE_NODE_DATA: directory, ENABLE_DEMO_ACCOUNTS: 'false', LABELSURE_DEMO: '1', LABELSURE_STORAGE: 'local', NODE_ENV: 'test' }
-  const password = 'synthetic-test-password-only'
+  const password = randomBytes(24).toString('hex')
   for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
     assert.equal(provision.status, 0, provision.stderr)
@@ -36,7 +37,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     throw new Error(`Server did not start: ${logs}`)
   }
   async function stop() {
-    if (server && server.exitCode === null) {
+    if (server && server.exitCode === null && server.signalCode === null) {
       const stopped = once(server, 'exit')
       server.kill('SIGTERM')
       await stopped
@@ -82,11 +83,15 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     const intake = { name: 'Real blank upload', context: { mode: 'demo' }, request_id:'resume-test' }
     const draft = await request('/api/analyses', maker, intake).then(r => r.json())
     assert.equal((await request('/api/analyses',maker,intake).then(r=>r.json())).id,draft.id)
-    for (const bytes of [Buffer.from('unsupported'),Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(10485762)]) {
+    assert.equal((await request('/api/analyses/'+draft.id+'/submit',maker,{})).status,422)
+    const huge=spawnSync('.venv/bin/python',['-c','import sys; from PIL import Image; Image.new("1",(5001,5000)).save(sys.stdout.buffer,"PNG")'])
+    assert.equal(huge.status,0)
+    for (const bytes of [huge.stdout,Buffer.alloc(0),Buffer.from('unsupported'),Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(10485762)]) {
       const invalid=new FormData()
       invalid.append('file',new Blob([bytes]),'front.png')
       assert.equal((await request('/api/analyses/'+draft.id+'/images',maker,invalid)).status,422)
     }
+    assert.deepEqual((await request('/api/analyses/'+draft.id,maker).then(r=>r.json())).images,[])
     const image = new FormData()
     image.append('file', new Blob([fs.readFileSync('samples/blank.png')]), 'front.png')
     image.append('request_id','upload-1')
@@ -99,6 +104,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     const blank = await submit.json()
     assert.equal(blank.status,'failed')
     assert.equal(blank.snapshot,null)
+    assert.equal(blank.outcome,'Unverified')
     assert.match(blank.stage,/No readable text/)
     assert.deepEqual(blank.transitions.map((t:{status:string})=>t.status),['queued','processing','failed'])
     assert.equal((await request('/api/analyses/'+draft.id+'/report.json',maker)).status,409)
@@ -133,6 +139,10 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     const sampleReport = await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json())
     assert.deepEqual(sampleReport.context.reference_notes.map((n:{version:number})=>n.version), [1])
     assert.equal(sampleReport.mode, 'demo')
+    const persisted=deserialize(fs.readFileSync(path.join(directory,'state.bin'))).data.analyses.get(sample.id)
+    assert.deepEqual(sampleReport,JSON.parse(JSON.stringify(persisted.snapshot)))
+    assert.equal(sampleReport.rule_set_version,persisted.version)
+    assert.equal(persisted.version,1)
     assert.ok(sampleReport.regions.some((line: { text: string }) => /120\s*g/.test(line.text)))
     let target = sampleReport.context.reference_notes[0].id
     for (const action of ['replace', 'withdraw']) {
@@ -151,9 +161,12 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal(pdf.status, 200)
     const pdfBytes = Buffer.from(await pdf.arrayBuffer())
     assert.match(pdfBytes.subarray(0, 5).toString(), /%PDF-/)
-    const inspected = spawnSync('.venv/bin/python', ['-c', 'import sys,io,json; from pypdf import PdfReader; r=PdfReader(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({"text":"\\n".join(p.extract_text() for p in r.pages),"images":sum(len(p.images) for p in r.pages)}))'], { input: pdfBytes, encoding: 'utf8' })
-    assert.equal(inspected.status, 0, inspected.stderr)
-    const contents = JSON.parse(inspected.stdout)
+    function inspectPdf(pdfBytes:Buffer){
+      const inspected = spawnSync('.venv/bin/python', ['-c', 'import sys,io,json; from pypdf import PdfReader; r=PdfReader(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({"text":"\\n".join(p.extract_text() for p in r.pages),"images":sum(len(p.images) for p in r.pages)}))'], { input: pdfBytes, encoding: 'utf8' })
+      assert.equal(inspected.status, 0, inspected.stderr)
+      return JSON.parse(inspected.stdout)
+    }
+    const contents=inspectPdf(pdfBytes)
     for (const value of [sample.id, sampleReport.completed_at, 'DEMO v' + sampleReport.version,
       sampleReport.outcome, 'Test citation', sampleReport.disclaimer]) {
       assert.ok(contents.text.replace(/\s+/g,' ').includes(value), value)
@@ -161,7 +174,47 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.ok(contents.text.includes('120 g'))
     assert.ok(contents.text.includes('India reference checklist'))
     assert.ok(contents.images > 0)
+    for(const check of sampleReport.checks) {
+      assert.ok(contents.text.includes(check.id))
+      assert.ok(contents.text.includes(check.outcome+' '+check.title))
+      for (const field of check.inputs) if(field.value) assert.ok(contents.text.includes(field.value))
+    }
+    if(process.env.LABELSURE_TEST_PDF_DIR)
+      fs.writeFileSync(path.join(process.env.LABELSURE_TEST_PDF_DIR,'report.pdf'),pdfBytes,{mode:0o600})
 
+    const adverse=await request('/api/analyses',maker,{name:'Evidence links'}).then(r=>r.json())
+    const adversePath='/api/analyses/'+adverse.id
+    for(const name of ['zero.png','warning.png']){
+      const data=new FormData()
+      data.append('file',new Blob([fs.readFileSync('samples/'+name)]),name)
+      assert.equal((await request(adversePath+'/images',maker,data)).status,200)
+    }
+    await request(adversePath+'/submit',maker,{})
+    const json=await request(adversePath+'/report.json',maker).then(r=>r.json())
+    const saved=deserialize(fs.readFileSync(path.join(directory,'state.bin'))).data.analyses.get(adverse.id)
+    assert.deepEqual(json,JSON.parse(JSON.stringify(saved.snapshot)))
+    assert.equal(json.counts.Fail,1)
+    assert.equal(json.counts.Warning,1)
+    const adversePdf=await request(adversePath+'/report.pdf',maker)
+    assert.equal(adversePdf.status,200)
+    const bytes=Buffer.from(await adversePdf.arrayBuffer())
+    if(process.env.LABELSURE_TEST_PDF_DIR)
+      fs.writeFileSync(path.join(process.env.LABELSURE_TEST_PDF_DIR,'adverse.pdf'),bytes,{mode:0o600})
+    const text=inspectPdf(bytes).text.replace(/\s+/g,' ')
+    for(const item of [saved.id,'DEMO v'+saved.version,json.disclaimer,'OVERALL RESULT '+saved.outcome])
+      assert.ok(text.includes(item))
+    for(const check of json.checks){
+      assert.ok(text.includes(check.outcome+' '+check.title))
+      assert.ok(text.includes(check.id))
+      if(!['Warning','Fail'].includes(check.outcome)) continue
+      assert.ok(check.region_ids.length)
+      for(const id of check.region_ids){
+        const region=json.regions.find((r:{id:string})=>r.id===id)
+        assert.ok(region.box[2]>0 && region.box[3]>0)
+        assert.ok(json.images.some((img:{id:string})=>img.id===region.image_id))
+        assert.equal((await request('/api/images/'+region.image_id,maker)).status,200)
+      }
+    }
     assert.deepEqual(sample.transitions.map((t:{status:string})=>t.status),['queued','processing','completed'])
     for (const path of ['users','audit','privacy','rules'])
       assert.equal((await request('/api/'+path,maker)).status,403)
@@ -174,7 +227,24 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal((await request(accountUrl,admin,{active:false},'PATCH')).status,200)
     assert.equal((await request('/api/login','',{email:createdUser.email,password})).status,401)
     assert.equal((await request(accountUrl,admin,{active:true},'PATCH')).status,200)
-    assert.equal((await request('/api/me',await login(createdUser.email)).then(r=>r.json())).role,'msme')
+    const msme=await login(createdUser.email)
+    assert.equal((await request('/api/me',msme).then(r=>r.json())).role,'msme')
+    const privateReport='/api/analyses/'+sample.id
+    for (const cookie of ['',other,msme,officer,admin,consumer]) {
+      for(const url of [privateReport,privateReport+'/report.json',privateReport+'/report.pdf','/api/images/'+sampleReport.images[0].id]){
+        const response=await request(url,cookie)
+        assert.equal(response.status,cookie?404:401)
+        assert.equal(response.headers.get('content-disposition'),null)
+      }
+    }
+    for(const cookie of [maker,msme,consumer,officer]){
+      assert.equal((await request('/api/users',cookie)).status,403)
+      assert.equal((await request('/api/rules',cookie,{})).status,403)
+    }
+    for(const cookie of [consumer,admin]) assert.equal((await request('/api/analyses',cookie,{})).status,403)
+    const issued=await request('/api/partner-keys',maker,{label:'test',scopes:['submit']}).then(r=>r.json())
+    assert.ok(issued.token)
+    assert.equal((await request('/api/partner-keys/'+issued.id,msme,{},'DELETE')).status,404)
     const row=await request('/api/rules',admin,{}).then(r=>r.json())
     const ruleUrl='/api/rules/'+row.version
     const pack={...row.pack,threshold:0.91}
@@ -182,10 +252,22 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     const tested=await request(ruleUrl+'/validate',admin,{pack}).then(r=>r.json())
     assert.ok(tested.valid && tested.fixtures.length)
     const updated=await request(ruleUrl,admin,{pack,expected_digest:row.digest},'PUT').then(r=>r.json())
+    const jpeg=await request('/api/analyses',msme,{name:'JPEG'}).then(r=>r.json())
+    const jpg=new FormData()
+    jpg.append('file',new Blob([fs.readFileSync('samples/crackers.jpg')]),'crackers.jpg')
+    const jpegPath='/api/analyses/'+jpeg.id
+    assert.equal((await request(jpegPath+'/images',msme,jpg)).status,200)
+    const draftScan=await request(jpegPath+'/submit',msme,{}).then(r=>r.json())
+    assert.equal(draftScan.status,'completed')
+    assert.equal(draftScan.snapshot.version,1)
+    assert.equal(draftScan.snapshot.pack.threshold,sampleReport.pack.threshold)
+    for(const cookie of [maker,admin,consumer,officer]) assert.equal((await request(jpegPath+'/report.pdf',cookie)).status,404)
     const publish=ruleUrl+'/publish'
     assert.equal((await request(publish,admin,{expected_digest:updated.digest})).status,422)
     assert.equal((await request(publish,admin,{expected_digest:row.digest,reviewer_note:'stale'})).status,409)
     assert.equal((await request(publish,admin,{expected_digest:updated.digest,reviewer_note:'Fixtures checked'})).status,200)
+    assert.deepEqual(await request(privateReport+'/report.json',maker).then(r=>r.json()),sampleReport)
+    assert.equal((await request('/api/sample',maker,{}).then(r=>r.json())).version,2)
     const source='/api/analyses/'+sample.id
     const actor=await request('/api/me',officer).then(r=>r.json())
     assert.equal((await request(source+'/assign',maker,{inspector_id:actor.id})).status,200)
@@ -274,7 +356,14 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal((await request('/api/analyses/' + third.analysis_id, officer)).status, 404)
     assert.equal((await request(transfer, supervisor).then(r => r.json())).status, 'Escalated')
     await stop()
+    await start({LABELSURE_PYTHON:'/nonexistent/labelsure-pdf'})
+    const outage=await request(privateReport+'/report.pdf',maker)
+    assert.equal(outage.status,503)
+    assert.equal(outage.headers.get('content-disposition'),null)
+    assert.deepEqual(await request(privateReport+'/report.json',maker).then(r=>r.json()),sampleReport)
+    await stop()
     await start()
+    assert.equal((await request(privateReport+'/report.pdf',maker)).status,200)
     assert.equal((await request(transfer, supervisor)).status, 200)
     assert.deepEqual(await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json()), sampleReport)
     const savedReceipt = await request(`/api/complaints/${receipt.id}`, consumer).then(r => r.json())
@@ -324,5 +413,9 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.doesNotMatch(JSON.stringify(safe),/ENOENT|stack|samples|node-http/)
     await request('/api/logout', maker, {})
     assert.equal((await request('/api/me', maker)).status, 401)
+    await stop()
+    for(const secret of [password,issued.token,...[maker,msme,consumer,officer,admin].map(c=>c.split('=')[1])])
+      assert.ok(!logs.includes(secret),'Sensitive value found in server output')
+    assert.doesNotMatch(logs,/iVBORw0KGgo|\/9j\/|PNG\r\n|data:image|ls_session=|Bearer |password_hash/i)
   } finally { await stop(); fs.rmSync(directory, { recursive: true, force: true }) }
 })

@@ -88,3 +88,26 @@ test('external integrations cannot be activated by a flag alone', () => {
   assert.equal(integration('scale', {}).status, 'disabled')
   assert.equal(integration('legal', { ENABLE_LEGAL_PACKS: '1' }).status, 'unconfigured')
 })
+
+test('PostgreSQL binds checkpoint bytes and revision separately from SQL', async () => {
+  const statements: Array<[string,unknown[]]> = []
+  const revision='opaque-revision'
+  const pg={async query(text:string,values:unknown[]=[]){
+    statements.push([text,values])
+    return {rowCount:1,rows:[{revision}]}
+  }} as unknown as Parameters<typeof versionedMetadata>[0]
+  const store=versionedMetadata(pg)
+  const payload=Buffer.from("label with ' and $1")
+  await store.save(payload)
+  await store.load()
+  await store.save(payload)
+  const writes=statements.filter(([query])=>!query.startsWith('SELECT'))
+  assert.equal(writes.length,2)
+  for(const [query,values] of writes){
+    assert.ok(!query.includes(payload.toString()) && !query.includes(revision))
+    assert.match(query,/\$1/)
+    assert.equal(values[0],payload)
+  }
+  assert.match(writes[1][0],/revision=\$2/)
+  assert.deepEqual(writes[1][1],[payload,revision])
+})

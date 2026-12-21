@@ -161,7 +161,7 @@ export function Detail({id,user}:{id:string;user:User}){
     <a className="row" href="#home"><ArrowLeft size={17}/> Back</a>
     <article className="card stack">
       <div role="status" className="stack">
-        <div className="spread"><Badge value={a.status}/><small className="muted">{DEMO}</small></div>
+        <div className="spread"><Badge value={a.status}/>{a.outcome&&<Badge value={a.outcome}/>}<small className="muted">{DEMO}</small></div>
         <h1>{a.name}</h1>
         <p>{a.stage}</p>
       </div>
