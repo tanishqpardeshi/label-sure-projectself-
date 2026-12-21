@@ -9,3 +9,12 @@ No unresolved false-certification or cross-account access failure was observed i
 - **P2 verification** · The automated camera uses Chromium's synthetic stream. Real handset, PWA installation, prolonged offline behavior, accessibility with assistive technology, large datasets and a 4/5 usability score remain unverified. Only an offline notice is cached.
 - **P2 infrastructure** · PostgreSQL and MinIO service profile, OIDC issuer, Paddle models, approved map geometry, email, telemetry sinks and public disclosure controls have no live verification. The grid is schematic. Keep public disclosure disabled.
 - **P3 dependencies** · TestClient and Authlib emit HTTPX migration warnings. Plan an HTTPX2 compatibility run before upgrading the locked dependencies.
+
+## Current Node runtime limits
+- **P1 release**: Node checkpoint storage is single-process, whole-state and memory-resident. Multi-host, relational integrity, automatic retention and scale remain pending. It is separate from the Python SQL/MinIO adapters.
+- **P2 workflow**: Live desk configuration remains unverified. Escalation is internal; no external forwarding.
+- **Blocked legal approval**: Draft India references do not establish reviewed executable LMPC/state rules. Original referenced Word/PDF attachments are absent; only the stored master prompt is available.
+
+**Node PDF update** — The shared Python renderer replaces the ASCII writer. The HTTP test verified the saved analysis ID, 120 g reading, India checklist and embedded evidence images with pypdf. Revision exports use the original panels referenced by the saved snapshot. Dedicated revision and multilingual visual checks remain pending.
+
+**Current Node complaint milestone** — Verified consent checks, duplicate review, configured escalation, former officer access denial and restart recovery through Express. A 360 px headless Chromium consumer submission reached the receipt with no horizontal overflow after fixing the form checkbox value. All 12 Node tests, lint, both TypeScript checks and production build passed. Live desk mapping remains unverified. Next implement per-provision review history and effective-date gates for the India catalogue. Qualified legal approval remains blocked. No reviewed executable pack is active.

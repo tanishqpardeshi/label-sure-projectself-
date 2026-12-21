@@ -173,9 +173,11 @@ function identifyCode(text: string, fmt: string): [string | null, boolean | null
   return [null, text.startsWith('https://id.gs1.org/01/') ? false : null]
 }
 
-export function recognize(data: Buffer, imageId: string, filename = ''): OcrResult {
+export function recognize(data: Buffer, imageId: string, _filename = ''): OcrResult {
   const hash = crypto.createHash('sha256').update(data).digest('hex')
-  const matchedName = sampleHashes.get(hash) ?? (Object.hasOwn(SAMPLE_SPECS, filename) ? filename : null)
+  // A client-supplied filename is not evidence that an upload is a known fixture.
+  // Only exact sample bytes may receive the predefined demonstration readings.
+  const matchedName = sampleHashes.get(hash) ?? null
   const spec = matchedName ? SAMPLE_SPECS[matchedName] : null
   if (!spec) {
     return { engine: 'node-preview-stub', lines: [], codes: [] }

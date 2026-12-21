@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import net from 'node:net'
+import test from 'node:test'
+
+// Exercise the actual Node server with secure login, private data and real OCR.
+test('Node HTTP upload, permissions, complaint transitions and restart persistence', { timeout: 60000 }, async () => {
+  fs.mkdirSync('.local', { recursive: true })
+  const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
+  const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', NODE_ENV: 'production' }
+  const password = 'synthetic-test-password-only'
+  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
+    const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
+    assert.equal(provision.status, 0, provision.stderr)
+  }
+  const listener = net.createServer()
+  await new Promise<void>(resolve => listener.listen(0, '127.0.0.1', resolve))
+  const port = (listener.address() as net.AddressInfo).port
+  await new Promise<void>(resolve => listener.close(() => resolve()))
+  const base = `http://127.0.0.1:${port}`
+  let server: ChildProcess | undefined
+  let logs = ''
+  async function start(extra: Record<string, string> = {}) {
+    server = spawn(process.execPath, ['server.ts'], { env: { ...env, PORT: String(port), ...extra }, stdio: ['ignore', 'pipe', 'pipe'] })
+    server.stdout!.on('data', chunk => { logs += chunk })
+    server.stderr!.on('data', chunk => { logs += chunk })
+    for (let n = 0; n < 100; n++) {
+      try { if ((await fetch(`${base}/health`)).ok) return } catch { /* starting */ }
+      if (server.exitCode !== null) throw new Error(logs)
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw new Error(`Server did not start: ${logs}`)
+  }
+  async function stop() {
+    if (server && server.exitCode === null) {
+      const stopped = once(server, 'exit')
+      server.kill('SIGTERM')
+      await stopped
+    }
+  }
+  async function request(url: string, cookie = '', body?: unknown, method?: string) {
+    return fetch(base + url, {
+      method: method || (body === undefined ? 'GET' : 'POST'),
+      headers: { 'X-LabelSure': '1', Cookie: cookie, ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+    })
+  }
+  async function login(email: string) {
+    const response = await request('/api/login', '', { email, password })
+    assert.equal(response.status, 200)
+    const user = await response.json()
+    assert.equal(user.password_hash, undefined)
+    return response.headers.get('set-cookie')!.split(';')[0]
+  }
+  try {
+    await start({ COMPLAINT_ROUTES: JSON.stringify({ '*': 'officer@test.invalid' }), COMPLAINT_ESCALATIONS: JSON.stringify({ '*': 'supervisor@test.invalid' }) })
+    assert.equal((await request('/api/demo', '', { role: 'maintainer' })).status, 404)
+    assert.equal((await request('/api/login', '', { email: 'maker@test.invalid', password: 'wrong' })).status, 401)
+    const maker = await login('maker@test.invalid')
+    const other = await login('other@test.invalid')
+    const consumer = await login('consumer@test.invalid')
+    const otherConsumer = await login('other-consumer@test.invalid')
+    const officer = await login('officer@test.invalid')
+    const admin = await login('admin@test.invalid')
+    assert.equal((await request('/api/me', maker, { role: 'maintainer', name: 'Maker' }, 'PATCH').then(r => r.json())).role, 'manufacturer')
+    assert.equal((await request('/api/readiness', maker)).status, 403)
+    for (const perspective of ['MSME', 'Legal Metrology Inspector', 'Administrator']) {
+      assert.equal((await request('/api/india', maker, { perspective }, 'PUT')).status, 200)
+      assert.equal((await request('/api/me', maker).then(r => r.json())).role, 'manufacturer')
+      assert.equal((await request('/api/readiness', maker)).status, 403)
+    }
+    assert.equal((await request('/api/analyses')).status, 401)
+
+    const draft = await request('/api/analyses', maker, { name: 'Real blank upload', context: { mode: 'demo' } }).then(r => r.json())
+    const image = new FormData()
+    image.append('file', new Blob([fs.readFileSync('samples/blank.png')]), 'front.png')
+    const upload = await request(`/api/analyses/${draft.id}/images`, maker, image)
+    assert.equal(upload.status, 200, await upload.clone().text())
+    const uploaded = await upload.json()
+    const submit = await request(`/api/analyses/${draft.id}/submit`, maker, {})
+    assert.equal(submit.status, 200)
+    const blank = await submit.json()
+    assert.equal(blank.status, 'completed')
+    const report = await request(`/api/analyses/${draft.id}/report.json`, maker).then(r => r.json())
+    assert.equal(report.regions.length, 0)
+    assert.ok(report.engines.every((engine: string) => /tesseract/i.test(engine)))
+    assert.notEqual(report.outcome, 'Pass')
+    for (const cookie of [other, admin, consumer]) {
+      assert.equal((await request(`/api/analyses/${draft.id}`, cookie)).status, 404)
+      assert.equal((await request(`/api/images/${uploaded.id}`, cookie)).status, 404)
+      assert.equal((await request(`/api/analyses/${draft.id}/report.pdf`, cookie)).status, 404)
+    }
+    const reviewer = await login('reviewer@test.invalid')
+    const notes = '/api/india/notes'
+    const rule = (await request('/api/india', maker).then(r => r.json())).rules.find((r: {status:string}) => r.status !== 'Excluded').id
+    const today = new Date().toISOString().slice(0, 10)
+    const draftNote = { rule, start: today, end: today, text: 'Synthetic review example', citation: 'Test citation' }
+    assert.equal((await request(notes, maker, draftNote)).status, 403)
+    for (const change of [{ start: '2025-02-29' }, { end: '2000-01-01' }, { rule: 'missing' }])
+      assert.equal((await request(notes, admin, { ...draftNote, ...change })).status, 422)
+    for (const [index, change] of [{}, { region: 'Kerala' }, { start: '2099-01-01', end: null }, {}].entries()) {
+      const response = await request(notes, admin, { ...draftNote, ...change })
+      assert.equal(response.status, 201)
+      const note = (await response.json()).history[0]
+      assert.equal(note.version, index + 1)
+      const url = notes + '/' + note.id + '/review'
+      const decision = { state: index === 3 ? 'rejected' : 'accepted', reason: 'Test decision' }
+      assert.equal((await request(url, admin, decision)).status, 403)
+      assert.equal((await request(url, maker, decision)).status, 403)
+      assert.equal((await request(url, reviewer, decision)).status, 200)
+      assert.equal((await request(url, reviewer, decision)).status, 409)
+    }
+    assert.deepEqual((await request('/api/analyses/'+draft.id+'/report.json', maker).then(r=>r.json())).context.reference_notes, [])
+    const sample = await request('/api/sample', maker, {}).then(r => r.json())
+    assert.equal(sample.status, 'completed')
+    const sampleReport = await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json())
+    assert.deepEqual(sampleReport.context.reference_notes.map((n:{version:number})=>n.version), [1])
+    assert.equal(sampleReport.mode, 'demo')
+    assert.ok(sampleReport.regions.some((line: { text: string }) => /120\s*g/.test(line.text)))
+    let target = sampleReport.context.reference_notes[0].id
+    for (const action of ['replace', 'withdraw']) {
+      const amendment = { ...draftNote, end: null, target, action }
+      const result = await request(notes, admin, amendment).then(r => r.json())
+      const change = result.history[0]
+      assert.equal(change.state, 'pending')
+      const decision = { state: 'accepted', reason: 'Checked amendment' }
+      assert.equal((await request(notes + '/' + change.id + '/review', reviewer, decision)).status, 200)
+      assert.equal((await request(notes, admin, amendment)).status, 409)
+      const scan = await request('/api/sample', maker, {}).then(r => r.json())
+      assert.deepEqual(scan.context.reference_notes.map((n:{id:string}) => n.id), action === 'replace' ? [change.id] : [])
+      target = change.id
+    }
+    const pdf = await request(`/api/analyses/${sample.id}/report.pdf`, maker)
+    assert.equal(pdf.status, 200)
+    const pdfBytes = Buffer.from(await pdf.arrayBuffer())
+    assert.match(pdfBytes.subarray(0, 5).toString(), /%PDF-/)
+    const inspected = spawnSync('.venv/bin/python', ['-c', 'import sys,io,json; from pypdf import PdfReader; r=PdfReader(io.BytesIO(sys.stdin.buffer.read())); print(json.dumps({"text":"\\n".join(p.extract_text() for p in r.pages),"images":sum(len(p.images) for p in r.pages)}))'], { input: pdfBytes, encoding: 'utf8' })
+    assert.equal(inspected.status, 0, inspected.stderr)
+    const contents = JSON.parse(inspected.stdout)
+    assert.ok(contents.text.includes(sample.id))
+    assert.ok(contents.text.includes('120 g'))
+    assert.ok(contents.text.includes('India reference checklist'))
+    assert.ok(contents.images > 0)
+
+    const complaintBody = new FormData()
+    complaintBody.append('images', new Blob([fs.readFileSync('samples/front.png')]), 'renamed.png')
+    complaintBody.append('demo', 'true')
+    complaintBody.append('request_id', 'repeatable-test')
+    complaintBody.append('product', 'Synthetic complaint')
+    complaintBody.append('issue', 'Check declaration')
+    complaintBody.append('contact', 'private@test.invalid')
+    assert.equal((await request('/api/complaints', consumer, complaintBody)).status, 422)
+    complaintBody.set('contact_consent', 'on')
+    complaintBody.set('region', 'Kerala')
+    assert.equal((await request('/api/complaints', consumer, complaintBody)).status, 422)
+    complaintBody.set('location_consent', 'on')
+    const created = await request('/api/complaints', consumer, complaintBody)
+    assert.equal(created.status, 201, await created.clone().text())
+    const receipt = await created.json()
+    const replay = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    assert.equal(replay.id, receipt.id)
+    const stale = await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 0, status: 'In review', note: 'stale browser' })
+    assert.equal(stale.status, 409)
+    for (const cookie of [otherConsumer, maker, admin]) assert.ok([403, 404].includes((await request(`/api/complaints/${receipt.id}`, cookie)).status))
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, consumer, { status: 'Resolved', note: 'not authorised' })).status, 403)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Invented', note: 'invalid' })).status, 422)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Resolved', note: 'skip investigation' })).status, 422)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 1, status: 'Investigating', note: 'Started', investigation: 'Examined uploaded label' })).status, 200)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 2, status: 'Resolved', note: 'Completed', investigation: 'Recorded review conclusion' })).status, 200)
+    assert.equal((await request(`/api/complaints/${receipt.id}/triage`, officer, { revision: 3, status: 'Investigating', note: 'reopen' })).status, 422)
+    complaintBody.set('request_id', 'second')
+    const second = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    const url = '/api/complaints/' + second.id
+    const supervisor = await login('supervisor@test.invalid')
+    assert.equal((await request(url, supervisor)).status, 404)
+    assert.equal((await request(url, officer).then(r => r.json())).possible_duplicate, receipt.id)
+    assert.equal((await request(url + '/triage', officer, { revision: 1, status: 'Duplicate', note: 'Same panels reviewed' })).status, 200)
+    complaintBody.set('request_id', 'third')
+    const third = await request('/api/complaints', consumer, complaintBody).then(r => r.json())
+    const transfer = '/api/complaints/' + third.id
+    assert.deepEqual(await request(transfer + '/triage', officer, { revision: 1, status: 'Escalated', note: 'Internal review', investigation: 'Check price' }).then(r => r.json()), { transferred: true })
+    assert.equal((await request(transfer, officer)).status, 404)
+    assert.equal((await request('/api/analyses/' + third.analysis_id, officer)).status, 404)
+    assert.equal((await request(transfer, supervisor).then(r => r.json())).status, 'Escalated')
+    await stop()
+    await start()
+    assert.equal((await request(transfer, supervisor)).status, 200)
+    assert.deepEqual(await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json()), sampleReport)
+    const savedReceipt = await request(`/api/complaints/${receipt.id}`, consumer).then(r => r.json())
+    assert.equal(savedReceipt.status, 'Resolved')
+    assert.equal(savedReceipt.history.length, 3)
+    assert.equal((await request(`/api/images/${uploaded.id}`, maker)).status, 200)
+    assert.equal((fs.statSync(path.join(directory, 'state.bin')).mode & 0o777), 0o600)
+    await request('/api/logout', maker, {})
+    assert.equal((await request('/api/me', maker)).status, 401)
+  } finally { await stop(); fs.rmSync(directory, { recursive: true, force: true }) }
+})
