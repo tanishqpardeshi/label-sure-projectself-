@@ -51,3 +51,40 @@ test('origin comparison is exact and throttling is per client', () => {
   assert.equal(call('https://app.example'), 429)
   assert.equal(call('https://app.example', 'two'), 200)
 })
+
+import { versionedMetadata, WriteConflict } from '../../server/remote.ts'
+import { compareCodes } from '../../server/vision.ts'
+
+test('stale checkpoint cannot overwrite a concurrent insert or update', async () => {
+  let revision = 0
+  let payload: Buffer
+  const client = { async query(statement: string, args: [Buffer, number]) {
+    if (statement.startsWith('SELECT')) return { rows: revision ? [{ payload, revision }] : [] }
+    if ((args[1] ?? 0) !== revision) return { rowCount: 0 }
+    payload = args[0]
+    return { rowCount: 1, rows: [{ revision: ++revision }] }
+  } } as unknown as Parameters<typeof versionedMetadata>[0]
+  const a = versionedMetadata(client), b = versionedMetadata(client)
+  for (const value of ['first', 'second']) {
+    await Promise.all([a.load(), b.load()])
+    await a.save(Buffer.from(value))
+    await assert.rejects(b.save(Buffer.from('stale')), WriteConflict)
+    assert.equal((await b.load())?.toString(), value)
+  }
+})
+
+test('barcode comparison rechecks format and checksum before catalogue lookup', () => {
+  const compare = (code: string) => compareCodes([{ engine: 'test', lines: [], codes: [
+    { image_id: 'a', box: [0,0,1,1], code, format: 'EAN-13', valid: true, gtin: code },
+  ] }], [])[0]
+  assert.equal(compare('9506000134352').valid, true)
+  assert.equal(compare('9506000134353').valid, false)
+  assert.equal(compare('09506000134352').source, null)
+})
+
+import { integration } from '../../server/integrations.ts'
+
+test('external integrations cannot be activated by a flag alone', () => {
+  assert.equal(integration('scale', {}).status, 'disabled')
+  assert.equal(integration('legal', { ENABLE_LEGAL_PACKS: '1' }).status, 'unconfigured')
+})

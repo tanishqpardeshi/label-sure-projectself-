@@ -16,6 +16,8 @@ export function remoteCheckpoint(sql: Metadata, objects: Objects) {
   let queue = Promise.resolve()
   return {
     async read() {
+      await queue.catch(() => undefined)
+      queue = Promise.resolve()
       const raw = await sql.load()
       if (!raw) return null
       const saved = deserialize(raw)
@@ -49,6 +51,27 @@ export function remoteCheckpoint(sql: Metadata, objects: Objects) {
   }
 }
 
+export class WriteConflict extends Error {}
+
+// One atomic compare-and-swap per request, including the initial insert.
+export function versionedMetadata(pg: Pick<Postgres, 'query'>): Metadata {
+  let revision: string | null = null
+  return {
+    async load() {
+      const row = (await pg.query('SELECT payload, revision FROM labelsure_node_state WHERE id=1')).rows[0]
+      revision = row?.revision ?? null
+      return row?.payload
+    },
+    async save(data) {
+      const result = revision === null
+        ? await pg.query('INSERT INTO labelsure_node_state(id,payload) VALUES (1,$1) ON CONFLICT DO NOTHING RETURNING revision', [data])
+        : await pg.query('UPDATE labelsure_node_state SET payload=$1, revision=revision+1 WHERE id=1 AND revision=$2 RETURNING revision', [data, revision])
+      if (!result.rowCount) throw new WriteConflict('Checkpoint changed')
+      revision = result.rows[0].revision
+    },
+  }
+}
+
 export async function connectRemote(env: NodeJS.ProcessEnv) {
   const endpoint = new URL(env.S3_ENDPOINT!)
   const bucket = env.S3_BUCKET!
@@ -62,13 +85,12 @@ export async function connectRemote(env: NodeJS.ProcessEnv) {
   pg.on('error', () => { console.error('PostgreSQL writer disconnected'); process.exit(1) })
   await pg.connect()
   try {
-    if (!(await pg.query('SELECT pg_try_advisory_lock(724910531) AS held')).rows[0].held)
-      throw Error('Another LabelSure writer is active')
+    await pg.query('BEGIN')
+    await pg.query('SELECT pg_advisory_xact_lock(724910531)')
     await pg.query('CREATE TABLE IF NOT EXISTS labelsure_node_state (id integer PRIMARY KEY CHECK(id=1), payload bytea NOT NULL)')
-    const store = remoteCheckpoint({
-      load: async () => (await pg.query('SELECT payload FROM labelsure_node_state WHERE id=1')).rows[0]?.payload,
-      save: async data => { await pg.query('INSERT INTO labelsure_node_state VALUES (1,$1) ON CONFLICT(id) DO UPDATE SET payload=EXCLUDED.payload', [data]) },
-    }, {
+    await pg.query('ALTER TABLE labelsure_node_state ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1')
+    await pg.query('COMMIT')
+    const store = remoteCheckpoint(versionedMetadata(pg), {
       put: async (key, bytes) => { await client.putObject(bucket, 'labelsure/'+key, bytes) },
       get: async key => buffer(await client.getObject(bucket, 'labelsure/'+key)),
     })

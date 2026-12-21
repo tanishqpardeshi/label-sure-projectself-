@@ -72,6 +72,7 @@ export interface AnalysisRow {
   created_at: string
   updated_at: string
   status: 'draft' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
+  attempts?: number
   stage: string
   error: string
   version: number | null
@@ -143,6 +144,11 @@ export function closeStorage() { return checkpoint?.close() }
 export async function initializeStorage() {
   validateEnvironment(process.env)
   checkpoint = process.env.LABELSURE_STORAGE === 'postgres-s3' ? await connectRemote(process.env) : openCheckpoint(path.resolve(process.env.LABELSURE_NODE_DATA || '.local/node'))
+  await refreshStorage(true)
+}
+
+export async function refreshStorage(startup = false) {
+  if (!checkpoint || (!startup && process.env.LABELSURE_STORAGE !== 'postgres-s3')) return
   const stored = await checkpoint.read() as { format?: number; data?: typeof db } | null
   if (stored) {
     if (stored.format !== 1 || !stored.data) throw new Error('Unsupported Node checkpoint format. Preserve the file for operator recovery.')
@@ -150,6 +156,7 @@ export async function initializeStorage() {
       if (value instanceof Map && !(stored.data[key as keyof typeof db] instanceof Map)) throw new Error('Invalid Node checkpoint; refusing to overwrite it.')
     }
     Object.assign(db, stored.data)
+    if (!startup) return
     for (const analysis of db.analyses.values()) {
       if (['queued', 'processing'].includes(analysis.status)) {
         analysis.status = 'failed'
@@ -163,7 +170,7 @@ export async function persist() {
   if (!checkpoint) return
   if (storageFailed) throw new Error('Storage unavailable. Restart after operator recovery.')
   try { await checkpoint.write({ format: 1, data: db }) }
-  catch (error) { storageFailed = true; throw error }
+  catch (error) { storageFailed = process.env.LABELSURE_STORAGE !== 'postgres-s3'; throw error }
 }
 
 export function bootstrap() {

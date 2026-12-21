@@ -145,6 +145,24 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.ok(contents.text.includes('India reference checklist'))
     assert.ok(contents.images > 0)
 
+    const batch = new FormData()
+    batch.append('manifest', new Blob(['product_key,images\nok,x.png\nbad,x.png|x.png']), 'batch.csv')
+    batch.append('paths', 'x.png')
+    batch.append('images', new Blob([fs.readFileSync('samples/blank.png')]), 'x.png')
+    const result = await request('/api/batches', maker, batch).then(r => r.json())
+    assert.deepEqual(result.counts, { completed: 1, rejected: 1 })
+    const rows = '/api/batches/' + result.id + '/rows/'
+    assert.equal((await request(rows + sample.id + '/retry', maker, {})).status, 404)
+    assert.equal((await request(rows + result.rows[0].id + '/retry', maker, {})).status, 409)
+    assert.equal((await request('/api/analytics?start=2026-02-30', maker)).status, 422)
+    const empty = await request('/api/analytics?end=2000-01-01', admin).then(r => r.json())
+    assert.deepEqual([empty.items, empty.rules, empty.trend], [[], [], []])
+    const scale = '/api/scale/' + sample.id
+    const reading = { connected: true, unit: 'g', gross: '100', tare: '10' }
+    assert.equal((await request(scale, maker, { ...reading, tare: '' })).status, 422)
+    assert.equal((await request(scale, maker, { ...reading, connected: false })).status, 409)
+    assert.equal((await request(scale, maker, reading).then(r => r.json())).net, '90')
+    assert.equal((await request('/api/nutrition/' + sample.id, other)).status, 404)
     const complaintBody = new FormData()
     complaintBody.append('images', new Blob([fs.readFileSync('samples/front.png')]), 'renamed.png')
     complaintBody.append('demo', 'true')
@@ -194,6 +212,15 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.equal(savedReceipt.history.length, 3)
     assert.equal((await request(`/api/images/${uploaded.id}`, maker)).status, 200)
     assert.equal((fs.statSync(path.join(directory, 'state.bin')).mode & 0o777), 0o600)
+    await stop()
+    await start({ OCR_ENGINE: 'unavailable' })
+    const failed = await request('/api/sample', maker, {}).then(r => r.json())
+    assert.equal(failed.status, 'failed')
+    const retry = '/api/analyses/' + failed.id + '/retry'
+    assert.equal((await request(retry, other, {})).status, 404)
+    for (let attempt = 0; attempt < 2; attempt++)
+      assert.equal((await request(retry, maker, {}).then(r => r.json())).status, 'failed')
+    assert.equal((await request(retry, maker, {})).status, 409)
     await request('/api/logout', maker, {})
     assert.equal((await request('/api/me', maker)).status, 401)
   } finally { await stop(); fs.rmSync(directory, { recursive: true, force: true }) }

@@ -165,6 +165,8 @@ export function validGtin(code: string): boolean {
 }
 
 function identifyCode(text: string, fmt: string): [string | null, boolean | null] {
+  const lengths = new Map([['EAN-13',13], ['EAN-8',8], ['UPC-A',12]])
+  if (lengths.has(fmt) && text.length !== lengths.get(fmt)) return [null, false]
   if (/^(?:[0-9]{8}|[0-9]{12,14})$/.test(text) || ['EAN-13', 'EAN-8', 'UPC-A'].includes(fmt)) {
     return [text, validGtin(text)]
   }
@@ -392,6 +394,7 @@ export function compareCodes(results: OcrResult[], fields: FieldItem[]) {
       const item = code && valid ? CATALOGUE[code.padStart(14, '0')] : undefined
       const record: Record<string, unknown> = {
         ...raw,
+        gtin: code,
         identity: 'Unverified',
         valid,
         source: null,
@@ -407,7 +410,7 @@ export function compareCodes(results: OcrResult[], fields: FieldItem[]) {
         const evidence: string[] = []
         for (const key of ['product_name', 'net_quantity'] as const) {
           const data = fields.filter((f) => f.key === key)
-          if (data.length !== 1 || data[0].issue || (data[0].confidence ?? 0) < 0.85) continue
+          if (data.length !== 1 || data[0].issue || !Number.isFinite(data[0].confidence) || (data[0].confidence ?? 0) > 1 || (data[0].confidence ?? 0) < 0.85) continue
           const field = data[0]
           let same = false
           let comp = ''

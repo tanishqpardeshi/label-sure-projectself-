@@ -1,3 +1,5 @@
+import { integrationStatus } from './server/integrations.ts'
+import { WriteConflict } from './server/remote.ts'
 import { apiGuard } from './server/security.ts'
 import { ROLES } from './server/store.ts'
 import { verifyPassword } from './server/auth.ts'
@@ -22,6 +24,7 @@ import {
   audit,
   bootstrap,
   initializeStorage,
+  refreshStorage,
   persist,
   db,
   detail,
@@ -65,9 +68,13 @@ const LABELS: Record<string, string> = {
   batch: 'Batch or lot',
 }
 
+const remote = process.env.LABELSURE_STORAGE === 'postgres-s3'
 await initializeStorage()
 bootstrap()
-await persist()
+try { await persist() } catch (error) {
+  if (!(error instanceof WriteConflict)) throw error
+  await refreshStorage()
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -80,21 +87,33 @@ if (production) app.use('/api', apiGuard(process.env.APP_ORIGIN!))
 app.use(cookieParser())
 app.use(express.json({ limit: '2mb' }))
 
-// Save before acknowledging an API response. Fail closed on a storage error.
+// Isolate the mutable maps per process. Other processes compete only at SQL commit.
+// Never replay an arbitrary mutation after a conflict.
+let tail = Promise.resolve()
 app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/')) return next()
+  const prior = tail
+  let release = () => {}
+  if (remote) tail = new Promise<void>(resolve => { release = resolve })
   const end = res.end.bind(res)
+  function fail(error: unknown) {
+    if (res.headersSent) return res.destroy()
+    const conflict = error instanceof WriteConflict
+    res.statusCode = conflict ? 409 : 503
+    for (const header of ['Content-Length','Content-Disposition','Set-Cookie','ETag']) res.removeHeader(header)
+    res.setHeader('Content-Type','application/json')
+    end(JSON.stringify({ detail: conflict ? 'Data changed. Reload before retrying.' : 'Storage unavailable. Contact the operator.' }))
+  }
   res.end = ((...args: Parameters<typeof res.end>) => {
-    if (!req.path.startsWith('/api/')) return end(...args)
-    void persist().then(() => end(...args), () => {
-      if (res.headersSent) return res.destroy()
-      res.statusCode = 503
-      for (const header of ['Content-Length','Content-Disposition','Set-Cookie','ETag']) res.removeHeader(header)
-      res.setHeader('Content-Type','application/json')
-      end(JSON.stringify({ detail: 'Storage unavailable. Contact the operator.' }))
-    })
+    const save = remote && ['GET','HEAD','OPTIONS'].includes(req.method) ? Promise.resolve() : persist()
+    void save.then(() => end(...args), fail).finally(release)
     return res
   }) as typeof res.end
-  next()
+  if (!remote) return next()
+  void prior.then(() => refreshStorage()).then(() => {
+    if (req.aborted || res.destroyed) return release()
+    next()
+  }, error => { release(); fail(error) })
 })
 
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -281,7 +300,8 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
 async function processAnalysis(a: AnalysisRow) {
   const photos = analysisImages(a.id)
   if (!photos.length) throw { status: 422, message: 'Add at least one readable image before submitting.' }
-  const active = activeRuleSet()
+  a.attempts = (a.attempts ?? 0) + 1
+  const active = a.version === null ? activeRuleSet() : db.ruleSets.get(a.version)
   if (!active) {
     a.status = 'failed'
     a.stage = 'Rules unavailable'
@@ -309,7 +329,7 @@ async function processAnalysis(a: AnalysisRow) {
   a.stage = 'Reading panels'
   a.error = ''
   db.heartbeat = now()
-  await persist()
+  if (!remote) await persist()
 
   const results: OcrResult[] = []
   const notices: string[] = []
@@ -317,7 +337,14 @@ async function processAnalysis(a: AnalysisRow) {
     const blob = db.blobs.get(img.storage_key) ?? Buffer.alloc(0)
     img.status = 'processing'
     let result: OcrResult
-    try { result = await recognizeImage(blob, img.id, img.info) }
+    try {
+      if (!blob.length) throw Error('Missing panel. Restore storage or rescan.')
+      result = await recognizeImage(blob, img.id, img.info)
+      if (!Array.isArray(result.codes) || !Array.isArray(result.lines) || result.lines.some(line =>
+        line.image_id !== img.id || typeof line.text !== 'string' ||
+        (line.confidence !== null && (!Number.isFinite(line.confidence) || line.confidence < 0 || line.confidence > 1))))
+        throw Error('Invalid OCR response. Retry the scan.')
+    }
     catch (error) {
       img.status = 'failed'
       a.status = 'failed'
@@ -327,7 +354,7 @@ async function processAnalysis(a: AnalysisRow) {
       return
     }
     img.status = 'completed'
-    await persist()
+    if (!remote) await persist()
     if (result.lines.length === 0) {
       notices.push(`No readable text on ${img.panel}. Retake in even light with the label in focus.`)
     }
@@ -426,7 +453,7 @@ function parseManifest(content: Buffer, paths: string[]) {
   if (content.length > 65536) throw { status: 413, message: 'Use a UTF-8 CSV smaller than 64 KiB.' }
   const text = content.toString('utf8').replace(/^\uFEFF/, '')
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0)
-  if (lines.length < 2) throw { status: 422, message: 'Provide a header row and 1–50 product rows.' }
+  if (lines.length < 2 || lines.length > 51) throw { status: 422, message: 'Provide a header row and 1–50 product rows.' }
   const splitCsv = (line: string) => {
     const out: string[] = []
     let cur = '', inQ = false
@@ -444,7 +471,7 @@ function parseManifest(content: Buffer, paths: string[]) {
   }
   const header = splitCsv(lines[0]).map((h) => h.trim())
   const allowed = new Set(['product_key', 'name', 'images', 'category', 'origin'])
-  if (!header.includes('product_key') || !header.includes('images') || header.some((h) => !allowed.has(h))) {
+  if (new Set(header).size !== header.length || !header.includes('product_key') || !header.includes('images') || header.some((h) => !allowed.has(h))) {
     throw { status: 422, message: 'Required headers are product_key and images. Optional headers are name, category and origin.' }
   }
   const rawRows = lines.slice(1, 51).map((line) => {
@@ -466,10 +493,11 @@ function parseManifest(content: Buffer, paths: string[]) {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(key)) error = 'Enter a product key of 1–64 letters, numbers, dots, underscores or dashes.'
     else if ((keyCounts.get(key) ?? 0) > 1) error = 'Duplicate key. Use one row per product.'
     else if (!['unknown', 'imported', 'domestic'].includes(origin)) error = 'Check origin.'
-    else if (files.length < 1 || files.length > 6) error = 'Map 1–6 different panels for this product.'
+    else if (new Set(files).size !== files.length || files.length < 1 || files.length > 6) error = 'Map 1–6 different panels for this product.'
     else {
       for (const f of files) {
         const idx = paths.indexOf(f)
+        if (idx !== paths.lastIndexOf(f)) { error = 'Ambiguous image path.'; break }
         if (idx === -1) { error = `Missing image — ${f}`; break }
         indices.push(idx)
       }
@@ -574,10 +602,11 @@ app.get('/api/capabilities', (req, res) => {
 app.get('/api/readiness', (req, res) => {
   if (!requireUser(req, res, ['maintainer'])) return
   res.json({
+    integrations: integrationStatus(),
     items: [
       { name: 'Worker', status: 'online', details: 'Asynchronous local OCR; interrupted scans become retryable failures on restart.' },
       { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
-      { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: 'Single writer checkpoint storage.' },
+      { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: remote ? 'PostgreSQL revision checks and private object storage.' : 'Local single-writer checkpoint.' },
       { name: 'OCR engine', status: 'Local Tesseract', details: 'Uploads use the shared Python decoder, English/Hindi models and real OCR; failures are reported on the inspection.' },
       { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },
       { name: 'Marketplace', status: 'Sandbox', details: 'No authorised live partner configured.' },
@@ -814,6 +843,8 @@ app.post('/api/analyses/:id/retry', async (req, res) => {
   if (!user) return
   const a = accessibleAnalysis(user, req.params.id)
   if (!a) return res.status(404).json({ detail: 'Record unavailable.' })
+  if (a.owner_id !== user.id) return res.status(403).json({ detail: 'Only the owner can retry.' })
+  if ((a.attempts ?? 0) >= 3) return res.status(409).json({ detail: 'Retry limit reached. Start a rescan.' })
   if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed analyses can be retried.' })
   try {
     a.status = 'draft'
@@ -1119,6 +1150,7 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
   const rawPaths = req.body?.paths
   const paths = Array.isArray(rawPaths) ? rawPaths.map(String) : rawPaths ? [String(rawPaths)] : []
   try {
+    if (images.length !== paths.length) return res.status(422).json({ detail: 'Supply one path per uploaded image.' })
     const rows = parseManifest(manifest.buffer, paths)
     const batchId = uid()
     const batchRec: GenericRecord = { id: batchId, owner_id: user.id, kind: 'op_batch', analysis_id: null, unique_key: null, created_at: now(), data: { rows: [] } }
@@ -1141,7 +1173,7 @@ app.post('/api/batches', upload.fields([{ name: 'manifest', maxCount: 1 }, { nam
       }
       children.push(entry)
       batchRec.data.rows = children
-      await persist()
+      if (!remote) await persist()
     }
     batchRec.data.rows = children
     audit(user.id, 'batch.create', batchId)
@@ -1179,10 +1211,14 @@ app.post('/api/batches/:bid/rows/:aid/:action', async (req, res) => {
   const b = db.records.get(req.params.bid)
   const a = db.analyses.get(req.params.aid)
   if (!b || b.owner_id !== user.id || !a || a.owner_id !== user.id) return res.status(404).json({ detail: 'Batch row unavailable.' })
+  if (b.kind !== 'op_batch' || a.context.batch_id !== b.id || !(b.data.rows as {id:string}[]).some(row => row.id === a.id))
+    return res.status(404).json({ detail: 'Batch row unavailable.' })
+  if (!['cancel','retry'].includes(req.params.action)) return res.status(422).json({ detail: 'Choose retry or cancel.' })
   if (req.params.action === 'cancel') {
     if (a.status !== 'queued') return res.status(409).json({ detail: 'Only queued rows can be cancelled.' })
     a.status = 'cancelled'
   } else {
+    if ((a.attempts ?? 0) >= 3) return res.status(409).json({ detail: 'Retry limit reached. Start a rescan.' })
     if (a.status !== 'failed') return res.status(409).json({ detail: 'Only failed jobs can be retried.' })
     a.status = 'draft'
     await processAnalysis(a)
@@ -1298,6 +1334,11 @@ app.get('/api/analytics', (req, res) => {
   const rule = String(req.query.rule ?? '')
   const version = req.query.version ? Number(req.query.version) : null
   const page = Math.max(1, Number(req.query.page || 1))
+  const start = String(req.query.start || ''), end = String(req.query.end || '')
+  if ((start && !calendarDate(start)) || (end && !calendarDate(end)) || (start && end && start > end) ||
+      !['all','pending','clear','revised'].includes(state) || !Number.isSafeInteger(page) ||
+      (version !== null && (!Number.isSafeInteger(version) || version < 1)))
+    return res.status(422).json({ detail: 'Check analytics dates, state, version and page.' })
   const list = (aggregateOnly ? Array.from(db.analyses.values()) : scopedAnalyses(user)).filter(
     (a) => ['standard', 'revision'].includes(a.kind) && a.status === 'completed' && a.snapshot,
   )
@@ -1311,6 +1352,8 @@ app.get('/api/analytics', (req, res) => {
   const items: Array<Record<string, unknown>> = []
   for (const a of list) {
     const snap = a.snapshot!
+    const date = a.created_at.slice(0, 10)
+    if ((start && date < start) || (end && date > end)) continue
     const cat = String(a.context.category ?? '')
     const area = String(a.context.region ?? '')
     if (cat) categories.add(cat)
@@ -1363,8 +1406,8 @@ app.get('/api/analytics', (req, res) => {
       const c = byArea.get(name) ?? {}
       return (c.total ?? 0) >= REGION_MIN_COUNT ? { code, name, x, y, ...c } : { code, name, x, y }
     }),
-    rules: Array.from(byRule.entries()).map(([id, v]) => ({ id, title: titles.get(id), ...v })),
-    trend: Array.from(byDay.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v })),
+    rules: suppressed ? [] : Array.from(byRule.entries()).map(([id, v]) => ({ id, title: titles.get(id), ...v })),
+    trend: suppressed ? [] : Array.from(byDay.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, ...v })),
   })
 })
 
@@ -1401,6 +1444,11 @@ app.post('/api/scale/:id', (req, res) => {
   if (!a || !a.snapshot) return res.status(404).json({ detail: 'Inspection unavailable.' })
   const b = req.body ?? {}
   if (b.connected === false) return res.status(409).json({ detail: 'Simulator disconnected. Reconnect and retry. No reading was saved.' })
+  const mass = (value: unknown) => ['string','number'].includes(typeof value) && /^\d+(?:\.\d{1,6})?$/.test(String(value)) && Number(value) <= 1000000
+  if (b.connected !== true || !['g','kg'].includes(b.unit) || !mass(b.gross) || !mass(b.tare) ||
+      (b.declared != null && (!mass(b.declared) || Number(b.declared) <= 0)) ||
+      (b.calibrated_until != null && !calendarDate(b.calibrated_until)))
+    return res.status(422).json({ detail: 'Check simulator connection, masses, unit and calibration date.' })
   const gross = Number(b.gross), tare = Number(b.tare)
   if (!Number.isFinite(gross) || gross <= 0 || !Number.isFinite(tare) || tare < 0 || tare > gross) {
     return res.status(422).json({ detail: 'Tare must be at most the gross mass.' })
@@ -1543,7 +1591,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
     }
     db.records.set(id, rec)
     db.uniqueRecords.set(key, id)
-    await persist()
+    if (!remote) await persist()
     await processAnalysis(a)
     notify(officer.id, 'assignment', 'A private complaint is ready for triage.', `complaint:${id}`, a.id)
     res.status(201).json(complaintDto(rec, a, user))
