@@ -43,3 +43,12 @@ export function recognizeImage(data: Buffer, imageId: string, metadata: Record<s
     child.stdin.end(JSON.stringify({ operation: 'recognize', data: data.toString('base64'), image_id: imageId, metadata }))
   })
 }
+
+export function renderSnapshotPdf(snapshot: Record<string, unknown>, images: Record<string, string>): Buffer {
+  const child = spawnSync(python(), args, {
+    cwd: root, input: JSON.stringify({ operation: 'report', snapshot, images }),
+    encoding: 'utf8', timeout: 30000, maxBuffer: limit,
+  })
+  const result = decode(child.stdout || '', child.status === 0)
+  return Buffer.from(String(result.pdf), 'base64')
+}

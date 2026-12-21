@@ -8,6 +8,16 @@ from .vision import prepare, recognize
 
 def main():
     request = json.load(sys.stdin)
+    if request["operation"] == "report":
+        from .pdf import render
+
+        images = request["images"]
+        result = render(
+            request["snapshot"],
+            lambda image_id: base64.b64decode(images[image_id], validate=True),
+        )
+        print(json.dumps({"pdf": base64.b64encode(result).decode()}))
+        return
     data = base64.b64decode(request["data"], validate=True)
     if request["operation"] == "prepare":
         display, metadata = prepare(

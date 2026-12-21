@@ -12,6 +12,7 @@ No unresolved false-certification or cross-account access failure was observed i
 
 ## Current Node runtime limits
 - **P1 release**: Node checkpoint storage is single-process, whole-state and memory-resident. Multi-host, relational integrity, automatic retention and scale remain pending. It is separate from the Python SQL/MinIO adapters.
-- **P1 report fidelity**: Node's existing minimal PDF drops non-ASCII text and omits evidence crops/full reference detail. Download success is not content parity. Reuse and verify the Python renderer.
 - **P2 workflow**: Node supervisor routing and complete duplicate review acceptance remain pending. Escalation records internal status only; no external forwarding.
 - **Blocked legal approval**: Draft India references do not establish reviewed executable LMPC/state rules. Original referenced Word/PDF attachments are absent; only the stored master prompt is available.
+
+**Node PDF update** — The shared Python renderer replaces the ASCII writer. The HTTP test verified the saved analysis ID, 120 g reading, India checklist and embedded evidence images with pypdf. Revision exports use the original panels referenced by the saved snapshot. Dedicated revision and multilingual visual checks remain pending.

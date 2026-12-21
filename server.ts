@@ -776,7 +776,19 @@ app.get('/api/analyses/:id/report.:ext', (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="LabelSure-${a.id}.${ext}"`)
   if (ext === 'json') return res.json(a.snapshot)
   if (ext === 'pdf') {
-    const pdf = renderReportPdf(a.snapshot)
+    let pdf: Buffer
+    try {
+      const images: Record<string, string> = {}
+      for (const panel of a.snapshot.images as { id: string }[]) {
+        const image = db.images.get(panel.id)
+        if (!image || db.analyses.get(image.analysis_id)?.owner_id !== a.owner_id) throw new Error('Missing saved evidence')
+        const blob = db.blobs.get(image.storage_key)
+        if (blob) images[image.id] = blob.toString('base64')
+      }
+      pdf = renderReportPdf(a.snapshot, images)
+    } catch {
+      return res.status(503).json({ detail: 'PDF export unavailable. Your saved report is intact. Retry or ask the operator to check Python and Noto fonts.' })
+    }
     res.setHeader('Content-Type', 'application/pdf')
     return res.send(pdf)
   }

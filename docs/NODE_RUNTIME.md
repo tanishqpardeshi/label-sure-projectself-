@@ -34,4 +34,6 @@ Complaints support private receipts, idempotent submissions, same-consumer photo
 
 All executable checks remain synthetic demo checks. India references are draft guidance; there is no approved legal pack. Qualified review of official clauses, amendments, dates, exceptions and state coverage is still required. MSME preference grants no exemption. External identity, marketplace, live scales and production infrastructure remain blocked by their existing prerequisites.
 
-The Node PDF writer currently drops non-ASCII text and lacks the Python renderer's evidence gallery and full guidance detail. PDF signature/download tests do not verify multilingual fidelity. Reuse the Python snapshot renderer next, then verify extracted PDF content and evidence against JSON. Physical handset, accessibility, large datasets and full browser workflows remain unverified for Node.
+
+
+**Node PDF update** — The shared Python renderer replaces the ASCII writer. The HTTP test verified the saved analysis ID, 120 g reading, India checklist and embedded evidence images with pypdf. Revision exports use the original panels referenced by the saved snapshot. Dedicated revision and multilingual visual checks remain pending.
