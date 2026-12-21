@@ -120,6 +120,19 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.deepEqual(sampleReport.context.reference_notes.map((n:{version:number})=>n.version), [1])
     assert.equal(sampleReport.mode, 'demo')
     assert.ok(sampleReport.regions.some((line: { text: string }) => /120\s*g/.test(line.text)))
+    let target = sampleReport.context.reference_notes[0].id
+    for (const action of ['replace', 'withdraw']) {
+      const amendment = { ...draftNote, end: null, target, action }
+      const result = await request(notes, admin, amendment).then(r => r.json())
+      const change = result.history[0]
+      assert.equal(change.state, 'pending')
+      const decision = { state: 'accepted', reason: 'Checked amendment' }
+      assert.equal((await request(notes + '/' + change.id + '/review', reviewer, decision)).status, 200)
+      assert.equal((await request(notes, admin, amendment)).status, 409)
+      const scan = await request('/api/sample', maker, {}).then(r => r.json())
+      assert.deepEqual(scan.context.reference_notes.map((n:{id:string}) => n.id), action === 'replace' ? [change.id] : [])
+      target = change.id
+    }
     const pdf = await request(`/api/analyses/${sample.id}/report.pdf`, maker)
     assert.equal(pdf.status, 200)
     const pdfBytes = Buffer.from(await pdf.arrayBuffer())

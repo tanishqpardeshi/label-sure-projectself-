@@ -189,17 +189,25 @@ function calendarDate(value: unknown): value is string {
 }
 
 function indiaHistory(viewer?: User): Array<Record<string, unknown> & { id: string; created_at: string }> {
+  const changes = new Map<string, GenericRecord>()
+  for (const row of db.records.values()) {
+    if (row.kind !== 'india_notice' || !row.data.target) continue
+    const review = db.records.get(db.uniqueRecords.get('india-review:' + row.id) ?? '')
+    if (review?.data.state === 'accepted') changes.set(String(row.data.target), row)
+  }
   return Array.from(db.records.values())
     .filter((r) => r.kind === 'india_notice')
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((r) => {
       const review = db.records.get(db.uniqueRecords.get('india-review:' + r.id) ?? '')
+      const change = changes.get(r.id)
       return { ...r.data, id: r.id, created_at: r.created_at,
+        retired_from: change?.data.start, retired_by: change?.data.version, retirement: change?.data.action,
         state: review?.data.state ?? (r.data.version ? 'pending' : 'legacy draft'),
         reviewer: review?.data.reviewer, reason: review?.data.reason, reviewed_at: review?.created_at,
         ...(viewer?.role === 'maintainer' ? { can_review: !review && !!r.data.version && viewer.id !== r.owner_id } : {}) }
     })
-    .filter(n => viewer?.role === 'maintainer' || n.state === 'accepted')
+    .filter(n => viewer?.role === 'maintainer' || (n.state === 'accepted' && db.records.get(n.id)?.data.action !== 'withdraw'))
 }
 
 function createAnalysis(user: User, name: string, context: Record<string, unknown>, kind: AnalysisRow['kind'] = 'standard'): AnalysisRow {
@@ -284,6 +292,7 @@ async function processAnalysis(a: AnalysisRow) {
     guidance_version: 'IN-1',
     reference_notes: indiaHistory().filter(
       (n) =>
+        (!n.retired_from || String(a.context.date) < String(n.retired_from)) &&
         calendarDate(a.context.date) && String(n.start) <= String(a.context.date) &&
         (!n.end || String(n.end) >= String(a.context.date)) &&
         (!n.region || String(n.region) === String(a.context.region ?? '')),
@@ -637,6 +646,17 @@ app.post('/api/india/notes', (req, res) => {
   const user = requireUser(req, res, ['maintainer'])
   if (!user) return
   const b = req.body ?? {}
+  const action = b.action ?? 'add'
+  const target = b.target && indiaHistory().find(n => n.id === b.target)
+  if (!['add', 'replace', 'withdraw'].includes(action) || (action === 'add' && b.target))
+    return res.status(422).json({ detail: 'Choose a valid amendment action.' })
+  if (action !== 'add') {
+    if (!target || target.retired_from) return res.status(409).json({ detail: 'Select an active accepted note.' })
+    if (b.start < target.start || (target.end && b.start > target.end) || (action === 'withdraw' && b.end))
+      return res.status(422).json({ detail: 'Choose a date within the target period and leave the end blank for withdrawals.' })
+    b.rule = target.rule
+    b.region = target.region
+  }
   const definition = guide({}).find(rule => rule.id === b.rule)
   if (!definition || !calendarDate(b.start) || (b.end != null && (!calendarDate(b.end) || b.end < b.start)) ||
       typeof b.text !== 'string' || b.text.length > 600 || typeof b.citation !== 'string' || b.citation.length > 260 ||
@@ -646,7 +666,7 @@ app.post('/api/india/notes', (req, res) => {
   if (b.region && !REGIONS.includes(b.region)) return res.status(422).json({ detail: 'Select a listed state or UT.' })
   const rec: GenericRecord = {
     id: uid(), owner_id: user.id, kind: 'india_notice', analysis_id: null, unique_key: null, created_at: now(),
-    data: { rule: b.rule, source: definition.url, clause: definition.clause,
+    data: { action, target: target?.id, target_version: target?.version, rule: b.rule, source: definition.url, clause: definition.clause,
       version: 1 + indiaHistory(user).filter(n => n.rule === b.rule).length, citation: String(b.citation).trim(), text: String(b.text).trim(), region: b.region || '', start: b.start, end: b.end || null, administrator: user.name },
   }
   db.records.set(rec.id, rec)
@@ -664,6 +684,9 @@ app.post('/api/india/notes/:id/review', (req, res) => {
   const { state, reason } = req.body ?? {}
   if (!['accepted', 'rejected'].includes(state) || typeof reason !== 'string' || !reason.trim() || reason.length > 600)
     return res.status(422).json({ detail: 'Choose a decision and explain it.' })
+  if (state === 'accepted' && note.data.target &&
+      !indiaHistory().some(n => n.id === note.data.target && !n.retired_from))
+    return res.status(409).json({ detail: 'Another decision already retired this note. Reject the stale draft.' })
   const decision = addUniqueRecord(user.id, 'india_review', 'india-review:' + note.id,
     { note_id: note.id, state, reason: reason.trim(), reviewer: user.name })
   if (!decision) return res.status(409).json({ detail: 'Already reviewed. Refresh to see the decision.' })
