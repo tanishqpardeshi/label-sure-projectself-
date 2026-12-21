@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "strict": true, "skipLibCheck": true, "noEmit": true,
+    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true,
+    "esModuleInterop": true, "types": ["node"]
+  },
+  "include": ["server.ts", "server/**/*.ts", "tests/node/**/*.ts"]
+}

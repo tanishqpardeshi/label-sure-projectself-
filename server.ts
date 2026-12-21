@@ -155,7 +155,7 @@ function setIndiaPrefs(user: User, patch: Record<string, unknown>) {
   audit(user.id, 'india.preferences', user.id)
 }
 
-function indiaHistory() {
+function indiaHistory(): Array<Record<string, unknown> & { id: string; created_at: string }> {
   return Array.from(db.records.values())
     .filter((r) => r.kind === 'india_notice')
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
