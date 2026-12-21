@@ -12,7 +12,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
   const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', NODE_ENV: 'production' }
   const password = 'synthetic-test-password-only'
-  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer']]) {
+  for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
     assert.equal(provision.status, 0, provision.stderr)
   }
@@ -93,9 +93,32 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
       assert.equal((await request(`/api/images/${uploaded.id}`, cookie)).status, 404)
       assert.equal((await request(`/api/analyses/${draft.id}/report.pdf`, cookie)).status, 404)
     }
+    const reviewer = await login('reviewer@test.invalid')
+    const notes = '/api/india/notes'
+    const rule = (await request('/api/india', maker).then(r => r.json())).rules.find((r: {status:string}) => r.status !== 'Excluded').id
+    const today = new Date().toISOString().slice(0, 10)
+    const draftNote = { rule, start: today, end: today, text: 'Synthetic review example', citation: 'Test citation' }
+    assert.equal((await request(notes, maker, draftNote)).status, 403)
+    for (const change of [{ start: '2025-02-29' }, { end: '2000-01-01' }, { rule: 'missing' }])
+      assert.equal((await request(notes, admin, { ...draftNote, ...change })).status, 422)
+    for (const [index, change] of [{}, { region: 'Kerala' }, { start: '2099-01-01', end: null }, {}].entries()) {
+      const response = await request(notes, admin, { ...draftNote, ...change })
+      assert.equal(response.status, 201)
+      const note = (await response.json()).history[0]
+      assert.equal(note.version, index + 1)
+      const url = notes + '/' + note.id + '/review'
+      const decision = { state: index === 3 ? 'rejected' : 'accepted', reason: 'Test decision' }
+      assert.equal((await request(url, admin, decision)).status, 403)
+      assert.equal((await request(url, maker, decision)).status, 403)
+      assert.equal((await request(url, reviewer, decision)).status, 200)
+      assert.equal((await request(url, reviewer, decision)).status, 409)
+    }
+    assert.deepEqual((await request('/api/analyses/'+draft.id+'/report.json', maker).then(r=>r.json())).context.reference_notes, [])
     const sample = await request('/api/sample', maker, {}).then(r => r.json())
     assert.equal(sample.status, 'completed')
     const sampleReport = await request(`/api/analyses/${sample.id}/report.json`, maker).then(r => r.json())
+    assert.deepEqual(sampleReport.context.reference_notes.map((n:{version:number})=>n.version), [1])
+    assert.equal(sampleReport.mode, 'demo')
     assert.ok(sampleReport.regions.some((line: { text: string }) => /120\s*g/.test(line.text)))
     const pdf = await request(`/api/analyses/${sample.id}/report.pdf`, maker)
     assert.equal(pdf.status, 200)

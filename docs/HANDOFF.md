@@ -39,3 +39,9 @@ Verified: 12 Node tests, real HTTP upload/export/access isolation and restart, 1
 **Node PDF update** — The shared Python renderer replaces the ASCII writer. The HTTP test verified the saved analysis ID, 120 g reading, India checklist and embedded evidence images with pypdf. Revision exports use the original panels referenced by the saved snapshot. Dedicated revision and multilingual visual checks remain pending.
 
 **Current Node complaint milestone** — Verified consent checks, duplicate review, configured escalation, former officer access denial and restart recovery through Express. A 360 px headless Chromium consumer submission reached the receipt with no horizontal overflow after fixing the form checkbox value. All 12 Node tests, lint, both TypeScript checks and production build passed. Live desk mapping remains unverified. Next implement per-provision review history and effective-date gates for the India catalogue. Qualified legal approval remains blocked. No reviewed executable pack is active.
+
+## Node India reference review
+
+Verified through npm test (12 passing), lint and production build including both TypeScript checks. Express and India.tsx now support per-provision versioned annotations, separate administrator review with a reason, and audit records. Only accepted guidance within inclusive dates and territory enters new reports for non-excluded definitions. Older reports remain frozen. Legacy unreviewed notes remain in administrator history. Accepted notes coexist when their periods overlap. The shared demo has one administrator, so use two provisioned accounts for review. The Python API retains its separate note workflow.
+
+Partial — browser review rehearsal and amendment supersession remain pending. Next add explicit withdrawal and replacement of outdated guidance with snapshot regression tests. Qualified legal approval and executable legal packs remain blocked. Demo outcomes are unchanged.

@@ -182,11 +182,24 @@ function setIndiaPrefs(user: User, patch: Record<string, unknown>) {
   audit(user.id, 'india.preferences', user.id)
 }
 
-function indiaHistory(): Array<Record<string, unknown> & { id: string; created_at: string }> {
+function calendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value)
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value
+}
+
+function indiaHistory(viewer?: User): Array<Record<string, unknown> & { id: string; created_at: string }> {
   return Array.from(db.records.values())
     .filter((r) => r.kind === 'india_notice')
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .map((r) => ({ ...r.data, id: r.id, created_at: r.created_at }))
+    .map((r) => {
+      const review = db.records.get(db.uniqueRecords.get('india-review:' + r.id) ?? '')
+      return { ...r.data, id: r.id, created_at: r.created_at,
+        state: review?.data.state ?? (r.data.version ? 'pending' : 'legacy draft'),
+        reviewer: review?.data.reviewer, reason: review?.data.reason, reviewed_at: review?.created_at,
+        ...(viewer?.role === 'maintainer' ? { can_review: !review && !!r.data.version && viewer.id !== r.owner_id } : {}) }
+    })
+    .filter(n => viewer?.role === 'maintainer' || n.state === 'accepted')
 }
 
 function createAnalysis(user: User, name: string, context: Record<string, unknown>, kind: AnalysisRow['kind'] = 'standard'): AnalysisRow {
@@ -271,7 +284,7 @@ async function processAnalysis(a: AnalysisRow) {
     guidance_version: 'IN-1',
     reference_notes: indiaHistory().filter(
       (n) =>
-        String(n.start) <= String(a.context.date) &&
+        calendarDate(a.context.date) && String(n.start) <= String(a.context.date) &&
         (!n.end || String(n.end) >= String(a.context.date)) &&
         (!n.region || String(n.region) === String(a.context.region ?? '')),
     ),
@@ -315,6 +328,9 @@ async function processAnalysis(a: AnalysisRow) {
     notices.push('Conflicting values detected. Check that all photos show the same product.')
   }
   const decision = evaluate(active.pack, fields, a.context, regions)
+  const india = guide(a.context, fields)
+  a.context.reference_notes = (a.context.reference_notes as Record<string, unknown>[]).filter(note =>
+    india.some(rule => rule.id === note.rule && rule.status !== 'Excluded'))
   const snapshot: Record<string, unknown> = {
     ...decision,
     id: a.id,
@@ -335,7 +351,7 @@ async function processAnalysis(a: AnalysisRow) {
     revision: null,
     watermark: WATERMARK,
     disclaimer: DISCLAIMER,
-    india: guide(a.context, fields),
+    india,
   }
   a.snapshot = snapshot
   a.status = 'completed'
@@ -597,13 +613,14 @@ app.get('/api/india', (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   const p = indiaPrefs(user)
-  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory(user), review_enabled: true })
 })
 
 app.put('/api/india', (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   const b = req.body ?? {}
+  if (b.date !== undefined && !calendarDate(b.date)) return res.status(422).json({ detail: 'Choose a valid calendar date.' })
   if (b.perspective !== undefined && !VIEWS.includes(b.perspective)) return res.status(422).json({ detail: 'Select a listed perspective.' })
   if (b.package !== undefined && !PACKAGES.includes(b.package)) return res.status(422).json({ detail: 'Select a listed package type.' })
   if (b.region && !REGIONS.includes(b.region)) return res.status(422).json({ detail: 'Select a listed state or UT.' })
@@ -613,26 +630,47 @@ app.put('/api/india', (req, res) => {
   }
   setIndiaPrefs(user, patch)
   const p = indiaPrefs(user)
-  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory(user), review_enabled: true })
 })
 
 app.post('/api/india/notes', (req, res) => {
   const user = requireUser(req, res, ['maintainer'])
   if (!user) return
   const b = req.body ?? {}
-  if (!b.rule || String(b.citation || '').trim().length < 5 || String(b.text || '').trim().length < 12) {
+  const definition = guide({}).find(rule => rule.id === b.rule)
+  if (!definition || !calendarDate(b.start) || (b.end != null && (!calendarDate(b.end) || b.end < b.start)) ||
+      typeof b.text !== 'string' || b.text.length > 600 || typeof b.citation !== 'string' || b.citation.length > 260 ||
+      String(b.citation || '').trim().length < 5 || String(b.text || '').trim().length < 12) {
     return res.status(422).json({ detail: 'Check the reference, scope and effective dates.' })
   }
   if (b.region && !REGIONS.includes(b.region)) return res.status(422).json({ detail: 'Select a listed state or UT.' })
   const rec: GenericRecord = {
     id: uid(), owner_id: user.id, kind: 'india_notice', analysis_id: null, unique_key: null, created_at: now(),
-    data: { rule: b.rule, citation: String(b.citation).trim(), text: String(b.text).trim(), region: b.region || '', start: b.start, end: b.end || null, administrator: user.name },
+    data: { rule: b.rule, source: definition.url, clause: definition.clause,
+      version: 1 + indiaHistory(user).filter(n => n.rule === b.rule).length, citation: String(b.citation).trim(), text: String(b.text).trim(), region: b.region || '', start: b.start, end: b.end || null, administrator: user.name },
   }
   db.records.set(rec.id, rec)
   audit(user.id, 'india.note', rec.id)
-  for (const u of db.users.values()) notify(u.id, 'rules', `New reference note for ${b.rule}. See India rules.`, rec.id)
   const p = indiaPrefs(user)
-  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory() })
+  res.status(201).json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory(user), review_enabled: true })
+})
+
+app.post('/api/india/notes/:id/review', (req, res) => {
+  const user = requireUser(req, res, ['maintainer'])
+  if (!user) return
+  const note = db.records.get(req.params.id)
+  if (!note || note.kind !== 'india_notice' || !note.data.version) return res.status(404).json({ detail: 'Draft unavailable.' })
+  if (note.owner_id === user.id) return res.status(403).json({ detail: 'A different administrator must review this draft.' })
+  const { state, reason } = req.body ?? {}
+  if (!['accepted', 'rejected'].includes(state) || typeof reason !== 'string' || !reason.trim() || reason.length > 600)
+    return res.status(422).json({ detail: 'Choose a decision and explain it.' })
+  const decision = addUniqueRecord(user.id, 'india_review', 'india-review:' + note.id,
+    { note_id: note.id, state, reason: reason.trim(), reviewer: user.name })
+  if (!decision) return res.status(409).json({ detail: 'Already reviewed. Refresh to see the decision.' })
+  audit(user.id, 'india.review.' + state, note.id)
+  if (state === 'accepted') for (const u of db.users.values()) notify(u.id, 'rules', 'Updated draft guidance for ' + note.data.rule, note.id)
+  const p = indiaPrefs(user)
+  res.json({ preferences: p, views: VIEWS, packages: PACKAGES, rules: guide(p), history: indiaHistory(user), review_enabled: true })
 })
 
 // --- Analyses ---
@@ -656,6 +694,7 @@ app.post('/api/analyses', (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
   const ctx = (req.body?.context ?? {}) as Record<string, unknown>
+  if (ctx.date !== undefined && !calendarDate(ctx.date)) return res.status(422).json({ detail: 'Choose a valid analysis date.' })
   if (ctx.region && !REGIONS.includes(String(ctx.region))) return res.status(422).json({ detail: 'Select a listed region or leave blank.' })
   if (typeof ctx.online === 'string') ctx.online = ctx.online === 'true'
   const a = createAnalysis(user, String(req.body?.name ?? ''), ctx)
