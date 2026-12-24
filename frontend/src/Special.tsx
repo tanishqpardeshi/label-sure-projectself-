@@ -4,7 +4,7 @@ import {
   Files, FileJson, Image, Info, LockKeyhole, MessageSquareText, RefreshCw,
   Scale, ScanLine, ShieldCheck, Trash2, Upload, Utensils,
 } from 'lucide-react'
-import { CATEGORIES, ORIGINS, api, post, DISCLAIMER, DEMO, type go, type Region, type User } from './api'
+import { api, apiUrl, post, DISCLAIMER, DEMO, type go, type Region, type User } from './api'
 import { CameraDialog } from './Intake'
 import './special.css'
 
@@ -190,14 +190,6 @@ function PrivateForm({saved, demo}: {saved: (r: Receipt) => void; demo: boolean}
       <small className="muted">Tip: Keep the label flat in even light to avoid glare. JPEG or PNG · up to 10 MiB and 25 MP each.</small>
 
       <label>Product name<input name="product" required maxLength={100} placeholder="As printed on the pack" /></label>
-      <details className="stack">
-        <summary>Package details (optional)</summary>
-        <label>Package type<select name="package_type">{['Unknown','Retail','Wholesale','Industrial','Institutional'].map(v=><option key={v}>{v}</option>)}</select></label>
-        <label>Product category<select name="category" defaultValue="Unknown">{CATEGORIES.map(v=><option key={v}>{v}</option>)}</select></label>
-        <label>Origin<select name="origin" defaultValue="unknown">{ORIGINS.map(v=><option key={v}>{v}</option>)}</select></label>
-        <label>Sales channel<select name="sales_channel"><option value="unknown">Unknown</option><option value="offline">In store</option><option value="online">Online</option></select></label>
-        <label>Claimed exception<input name="claimed_exception" maxLength={120}/></label>
-      </details>
       <label>What looks wrong?<textarea name="issue" required rows={3} maxLength={1000}
         placeholder="Describe what you saw and where it appears on the pack." /></label>
       <div className="sp-options">
@@ -382,8 +374,8 @@ function Evidence({row}: {row: Line}) {
     {row.candidates.map(({region}, i) => {
       const [x,y,w,h] = region.box
       return <figure key={region.id + i}>
-        <a className="sp-photo" href={'/api/images/' + region.image_id} target="_blank" rel="noreferrer">
-          <img loading="lazy" alt={'Open full panel for ' + region.text} src={'/api/images/' + region.image_id}/>
+        <a className="sp-photo" href={apiUrl('/images/' + region.image_id)} target="_blank" rel="noreferrer">
+          <img loading="lazy" alt={'Open full panel for ' + region.text} src={apiUrl('/images/' + region.image_id)}/>
           <span style={{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'}}/>
         </a>
         <figcaption>“{region.text}” · OCR confidence {region.confidence ?? 'unavailable'}</figcaption>
@@ -404,7 +396,7 @@ function Nutrition({id}: {id: string}) {
   const {data, notice} = useData<NutritionReport>(path)
   return <>
     <div className="spread"><h1>Nutrition report</h1>
-      {data && <a className="btn" href={'/api/' + path} download={'nutrition-' + id + '.json'}>
+      {data && <a className="btn" href={apiUrl('/' + path)} download={'nutrition-' + id + '.json'}>
         <FileJson size={17}/>Download JSON</a>}</div>
     {notice}
     {data && <>
@@ -510,7 +502,7 @@ function Weigh({id}: {id: string}) {
 
 export default function Special(props: Props) {
   const {page, id, go, user} = props
-  const allowed = page === 'complaints' ? ['consumer', 'inspector'] : ['inspector', 'manufacturer', 'msme']
+  const allowed = page === 'complaints' ? ['consumer', 'inspector'] : ['inspector', 'manufacturer']
   if (!allowed.includes(user.role)) return <p role="alert" className="error">This page is unavailable for your account.</p>
   return <div className="stack sp" key={user.id + page + id}>
     {page === 'complaints' ? <Complaints {...props}/> : id ? <>

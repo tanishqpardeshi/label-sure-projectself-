@@ -91,11 +91,6 @@
 /* =========================================================
    Nutrio-inspired product photo + actionable summary header
    ========================================================= */
-.rv-hero-card, .rv-layout { isolation: isolate; min-width: 0; }
-.rv-hero-card { position: relative; z-index: 1; background: white; }
-.rv-hero-media, .rv-hero-body, .rv-viewport, .rv-viewer { min-width: 0; }
-.rv-viewport, .rv-plate, .rv-crop-window { contain: paint; isolation: isolate; }
-.rv-export-error { position: fixed; bottom: 1rem; right: 1rem; max-width: min(26rem, 90vw); background: white; padding: 1rem; z-index: 3; }
 .rv-hero-card {
   display: grid;
   grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
@@ -332,7 +327,7 @@
 .rv-list > details > summary small { display: block; font-weight: 460; margin-top: 3px; }
 
 /* Full panel interactive viewer */
-.rv-viewer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.rv-viewer { position: sticky; top: 80px; display: grid; grid-template-columns: minmax(0, 1fr); }
 .rv-toolbar {
   padding: 12px 14px;
   display: flex;
@@ -356,7 +351,6 @@
 .rv-plate { position: relative; margin-inline: auto; box-shadow: 0 4px 16px rgba(11, 51, 54, 0.16); border-radius: 4px; overflow: hidden; }
 .rv-plate img { width: 100%; height: auto; display: block; }
 .rv-plate .rv-box {
-  scroll-margin-top: 90px;
   position: absolute;
   border: 1.5px solid rgba(8, 127, 117, 0.72);
   background: rgba(8, 127, 117, 0.08);
@@ -366,7 +360,7 @@
   cursor: pointer;
 }
 .rv-plate .rv-box:is(:focus-visible, :hover, [aria-pressed=true]) {
-  border: 1.5px solid var(--lime);
+  border: 2.5px solid var(--lime);
   outline: 2px solid var(--teal-deep);
   background: rgba(201, 243, 107, 0.22);
   z-index: 1;

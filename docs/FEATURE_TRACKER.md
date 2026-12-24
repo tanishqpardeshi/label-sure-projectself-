@@ -1,5 +1,7 @@
 # Verification index
 
+For `LS-DEV-001` v1.0 traceability (`LS-01`–`LS-63`, `R-01`–`R-13`), see [feature-matrix.md](feature-matrix.md), [progress.md](progress.md), and [labelsure-reference.md](labelsure-reference.md).
+
 Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pytest -q tests/test_NAME.py`, substituting the suite name in the table. Verified means passed on local fixtures within the scope indicated. See ../TEST_REPORT.md and KNOWN_ISSUES.md for limits.
 
 | Source | Owner and paths | Suites | Status and evidence |
@@ -64,15 +66,3 @@ Only schema setup takes a transaction-scoped advisory lock. Startup creates labe
 Implemented and tested locally (18 Node tests, both TypeScript checks, lint and build). PostgreSQL uses a revision column and conditional insert/update. Stop legacy writers before upgrade. Each process serializes remote requests and reloads the full checkpoint and images. Mutations commit at response time, with no intermediate remote OCR checkpoints. A stale write returns 409. Reload before retrying. Local storage retains its exclusive writer. Live multi-process PostgreSQL/S3 recovery, throughput and orphan cleanup remain unverified.
 
 Verified OCR attempt limits, batch membership, analytics filters and suppression, barcode checks and simulator validation. Provider interfaces only in server/integrations.ts. ENABLE_LEGAL_PACKS, ENABLE_PRODUCT_LOOKUP, ENABLE_MARKETPLACE, ENABLE_NUTRITION_SCORE and ENABLE_SCALE default off. Setting 1 without an implementation reports unconfigured. Live use still requires approved legal packs and nutrition rubric, provider access and calibrated hardware.
-
-## Evidence, governance and recovery
-
-- Implemented in Express and the browser. Findings show annotated crops, confidence cutoffs, draft references and corrective steps. Inspectors review evidence-backed overrides as pinned revisions and can confirm or dismiss flags. Demo publication requires a current digest, passing fixtures and a reviewer note.
-- Administrator routes #audit, #users and #privacy cover read-only filtering, account lifecycle, session revocation, expiry review and confirmed scan-family deletion. Expiry is manual. SQL retains a retry list for unconfirmed object cleanup.
-- Verified locally through Node and Chromium. Missing rules, unreadable panels and failed extraction do not complete a report. Repeated request IDs reuse the saved scan. Live storage deletion, retention policy review and qualified legal approval remain pending.
-
-## Verification coverage
-
-- Local automated coverage now includes Express upload limits, blank scans (failed processing with an Unverified outcome), account isolation, export parity, draft exclusion and version pinning, browser reconnect, OCR and PDF faults, SQL binding and confidentiality checks.
-- Synthetic ground truth matched 32/33 fields. Tesseract read the crackers quantity unit as a digit. The value stayed unset. Missing and ambiguous cases had 0/8 guesses. All 15 fixtures for the three demo operators passed.
-- Pending domain review — all 45 guidance entries including FS-06. Licence placement has no approved executable check. Production PostgreSQL/MinIO and representative field images still need independent verification.

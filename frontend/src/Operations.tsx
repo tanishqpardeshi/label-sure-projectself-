@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, Ban, CheckCircle2, Clock, Download, FileSpreadsheet, KeyRound, Loader, RefreshCw, ScanLine, ShieldCheck, XCircle } from 'lucide-react'
-import { api, post, DISCLAIMER, DEMO } from './api'
+import { api, apiUrl, post, DISCLAIMER, DEMO } from './api'
 import type { User } from './api'
 import { formatDate, useData } from './data'
 import './operations.css'
@@ -137,7 +137,7 @@ function BatchDetail({id}:Props) {
   }
   return <div className="stack">
     <div><a href="#batches" className="btn small"><ArrowLeft/> All batches</a></div>
-    <div className="spread"><h1>Batch {id?.slice(0,8)}</h1>{data&&<a className="btn" download href={'/api/batches/'+id+'/summary.csv'}><Download/> Export CSV</a>}</div>
+    <div className="spread"><h1>Batch {id?.slice(0,8)}</h1>{data&&<a className="btn" download href={apiUrl('/batches/'+id+'/summary.csv')}><Download/> Export CSV</a>}</div>
     <Problem text={loadError || error}/>
     {!data&&!loadError&&<p role="status">Loading batch…</p>}
     {data&&<section className="card stack">
@@ -269,7 +269,7 @@ function Analytics({user}:Props) {
 async function partner(path:string,token:string,form?:FormData,key?:string):Promise<Order> {
   const headers=new Headers({Authorization:'Bearer '+token.trim()})
   if(key)headers.set('Idempotency-Key',key)
-  const res=await fetch('/api/v1/'+path,{headers,credentials:'omit',cache:'no-store',method:form?'POST':'GET',body:form})
+  const res=await fetch(apiUrl('/v1/'+path),{headers,credentials:'omit',cache:'no-store',method:form?'POST':'GET',body:form})
   const data=await res.json()
   if(!res.ok)throw new Error(typeof data.detail==='string'?data.detail:'Check the listing and the uploaded photos.')
   return data

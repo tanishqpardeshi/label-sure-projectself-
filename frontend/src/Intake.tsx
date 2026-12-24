@@ -4,7 +4,7 @@ import {
   ArrowLeft,Camera,CameraOff,Check,Crop,FlaskConical,ImagePlus,LoaderCircle,
   RotateCw,Save,ScanLine,Sparkles,Trash2,Upload,X
 } from 'lucide-react'
-import {api,CATEGORIES,DEMO,DISCLAIMER,go,ORIGINS,post,type Analysis,type ImageAsset} from './api'
+import {api,apiUrl,CATEGORIES,DEMO,DISCLAIMER,go,ORIGINS,post,type Analysis,type ImageAsset} from './api'
 import {useData} from './data'
 
 type Shot={file:File;url:string;panel:string;rotation:number;w:number;h:number;crop:number[]|null}
@@ -158,7 +158,6 @@ function CropControls({shot,patch}:{shot:Shot;patch:(values:Partial<Shot>)=>void
 }
 
 export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:string}){
-  const [request_id]=useState(()=>crypto.randomUUID())
   const [draft,setDraft]=useState(initial)
   const {data:parent,error:parentError}=useData<Analysis>(parentId?'/analyses/'+parentId:'')
   const context=draft?.context||parent?.context
@@ -178,7 +177,9 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
   function revoke(url:string){URL.revokeObjectURL(url);urls.current.delete(url)}
 
   async function validateFile(file:File){
-    if(!['image/png','image/jpeg'].includes(file.type))throw Error('Use a PNG or JPEG image file.')
+    const validMime=['image/png','image/jpeg'].includes(file.type)
+    const validExt=!file.type && /\.(?:png|jpe?g)$/i.test(file.name)
+    if(!validMime && !validExt)throw Error('Use a PNG or JPEG image file.')
     if(file.size>10*1024*1024)throw Error('Choose a file no larger than 10 MiB.')
     const url=URL.createObjectURL(file)
     urls.current.add(url)
@@ -254,17 +255,14 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
       if(!current){
         const {name,...details}=Object.fromEntries(form)
         delete details.screen
-        current=await post<Analysis>(parentId?'/analyses/'+parentId+'/rescan':'/analyses',parentId?{request_id}:{request_id,name,context:{...details,jurisdiction:'IN'}})
-        if(current.status!=='draft'){go('analysis',current.id);return}
+        current=await post<Analysis>(parentId?'/analyses/'+parentId+'/rescan':'/analyses',parentId?{}:{name,context:{...details,jurisdiction:'IN'}})
         setDraft(current)
-        // Keep the saved ID on reload without navigating away from pending local files.
-        history.replaceState(null,'','#analysis/'+current.id)
       }
       const endpoint='/analyses/'+current.id
       for(const shot of shots){
         setBusy('Uploading '+shot.file.name+'…')
         const data=new FormData()
-        data.set('request_id',shot.url.split('/').pop()!);data.set('file',shot.file);data.set('panel',shot.panel);data.set('rotation',String(shot.rotation))
+        data.set('file',shot.file);data.set('panel',shot.panel);data.set('rotation',String(shot.rotation))
         if(shot.crop){
           const [l,t,r,b]=shot.crop
           data.set('crop',JSON.stringify([l/100,t/100,(100-l-r)/100,(100-t-b)/100]))
@@ -275,13 +273,13 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
       }
       if(!save){setBusy('Scanning label…');await post(endpoint+'/submit',{mode:'demo'})}
       if(save)go('workspace')
-      else if(initial || location.hash==='#analysis/'+current.id)window.location.reload()
+      else if(initial)window.location.reload()
       else go('analysis',current.id)
     }catch(e){
       setError((e as Error).message)
       if(current){
         const saved=await api<Analysis>('/analyses/'+current.id).catch(()=>null)
-        if(saved&&saved.status!=='draft'){if(initial || location.hash==='#analysis/'+saved.id)window.location.reload();else go('analysis',saved.id)}
+        if(saved&&saved.status!=='draft'){if(initial)window.location.reload();else go('analysis',saved.id)}
         else if(saved){
           const received=saved.images.length-current.images.length
           if(received>0)setShots(local=>local.slice(received))
@@ -366,7 +364,7 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
 
                 {saved ? <>
                   <div className="slot-thumb-box">
-                    <img src={'/api/images/'+saved.id} alt={`${slot.label} · ${saved.filename}`} style={{width:'100%',height:'100%',objectFit:'contain'}}/>
+                    <img src={apiUrl('/images/'+saved.id)} alt={`${slot.label} · ${saved.filename}`} style={{width:'100%',height:'100%',objectFit:'contain'}}/>
                   </div>
                   <span className="slot-meta" title={saved.filename}>{saved.filename}</span>
                   <div className="slot-controls">
@@ -415,7 +413,7 @@ export default function Intake({initial,parentId}:{initial?:Analysis;parentId?:s
           </div>
 
           {extraSaved.map(img=><div className="extra-panel-row" key={img.id}>
-            <img className="saved-thumb" src={'/api/images/'+img.id} alt={img.filename}/>
+            <img className="saved-thumb" src={apiUrl('/images/'+img.id)} alt={img.filename}/>
             <div className="spread">
               <div><strong>{img.panel}</strong><small className="muted" style={{display:'block'}}>{img.filename}</small></div>
               <button type="button" className="icon-btn" aria-label={'Remove '+img.filename} onClick={()=>removeSaved(img.id)}><Trash2 size={16}/></button>

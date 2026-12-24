@@ -3,9 +3,9 @@ export const ORIGINS = ['domestic', 'imported', 'unknown']
 export const DISCLAIMER = 'Preliminary screening of selected label declarations only. This report does not certify compliance, provide legal advice, impose penalties or replace an authorised review.'
 export const DEMO = 'DEMO RULES — illustrative checks only'
 
-export type Role = 'msme' | 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
+export type Role = 'manufacturer' | 'inspector' | 'maintainer' | 'consumer'
 export const roleNames:Record<Role,string>={
-  msme:'MSME',manufacturer:'Manufacturer',inspector:'Legal Metrology Inspector',maintainer:'Administrator',consumer:'Consumer'
+  manufacturer:'Manufacturer',inspector:'Legal Metrology Inspector',maintainer:'Administrator',consumer:'Consumer'
 }
 export const PERSPECTIVES = [
   'Manufacturer','MSME','Consumer','Legal Metrology Inspector','Administrator',
@@ -32,11 +32,23 @@ export class ApiError extends Error {
   status: number
   constructor(status:number, message:string) {super(message);this.status=status}
 }
+const rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '')
+export const API_BASE = rawApiBase.replace(/\/api(?:\/v1)?$/, '')
+export function apiUrl(path:string):string {
+  if (/^https?:\/\//i.test(path)) return path
+  const normalized = path.startsWith('/api/')
+    ? path
+    : path === '/api'
+      ? '/api'
+      : '/api/' + path.replace(/^\/+/, '')
+  return API_BASE + normalized
+}
 export async function api<T=any>(path:string, options:RequestInit={}):Promise<T> {
   const headers = new Headers(options.headers)
   if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type','application/json')
   headers.set('X-LabelSure','1')
-  const endpoint = path.startsWith('/api/') ? path : '/api/' + path.replace(/^\//, '')
+  const endpoint = apiUrl(path)
+  const isAuthPath = endpoint.endsWith('/api/login') || endpoint.endsWith('/api/demo')
   let response:Response
   try {
     response = await fetch(endpoint, {...options, headers, credentials:'same-origin',cache:'no-store'})
@@ -47,9 +59,12 @@ export async function api<T=any>(path:string, options:RequestInit={}):Promise<T>
   if (response.status===204) return undefined as T
   const payload = await response.json().catch(()=>null)
   if(!response.ok){
-    if (response.status===401 && !['/api/login','/api/demo'].includes(endpoint)) window.dispatchEvent(new Event('session-expired'))
+    if (response.status===401 && !isAuthPath) window.dispatchEvent(new Event('session-expired'))
     const detail = payload?.detail || payload?.message || payload?.error
-    throw new ApiError(response.status, typeof detail==='string'?detail : Array.isArray(detail)?detail.map(item=>item.msg).join(' · ') : detail?.message||'Request failed ('+response.status+'). Please retry.')
+    const message = typeof detail==='string' ? detail
+      : Array.isArray(detail) ? detail.map(item=>item.msg).join(' · ')
+      : detail?.message || 'Request failed ('+response.status+'). Please retry.'
+    throw new ApiError(response.status, message)
   }
   if(payload===null) throw new ApiError(502,'The service did not return a result. Try again.')
   return payload as T

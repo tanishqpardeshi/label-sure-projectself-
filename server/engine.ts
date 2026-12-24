@@ -174,7 +174,7 @@ function validatePackSchema(raw: unknown): { ok: true; pack: Pack } | { ok: fals
     }
     const r = item as Record<string, unknown>
     const op = r.operator
-    if (typeof op !== 'string' || !Object.hasOwn(DEFINITIONS,op)) {
+    if (typeof op !== 'string' || !(op in DEFINITIONS)) {
       errors.push(`${prefix}.operator — Unsupported operator.`)
       return
     }
@@ -373,7 +373,7 @@ function checkRule(
       problems.push(`The ${label} lacks linked image evidence.`)
     } else if (candidate.source === 'reviewer') {
       continue
-    } else if (score === null || !Number.isFinite(score) || score < 0 || score > 1) {
+    } else if (score === null || score === undefined) {
       problems.push(`OCR confidence for ${label} is unavailable.`)
     } else if (score < threshold) {
       problems.push(`OCR confidence for ${label} (${score}) is below ${threshold}.`)
@@ -401,7 +401,6 @@ function checkRule(
     }
   } catch {
     const ref = crypto.randomBytes(6).toString('hex')
-    console.error('Rule evaluation failed',ref)
     result.reason = `The check could not run. Reference ${ref}.`
     result.correction = 'Request technical review with this reference.'
   }
@@ -414,29 +413,17 @@ export function evaluate(pack: Pack, fields: FieldItem[], context: Record<string
   const checks: ReturnType<typeof checkRule>[] = []
   const exclusions: Array<{ id: string; title: string; reason: string }> = []
   for (const rule of pack.rules) {
-    try {
-      const [selection, basis] = selectRule(rule, context)
-      if (selection === 'excluded') {
-        exclusions.push({ id: rule.id, title: rule.title, reason: basis })
-        continue
-      }
-      const threshold = rule.threshold === null ? pack.threshold : rule.threshold
-      checks.push({
-        ...checkRule(rule, threshold, fields, index, basis, selection === 'unresolved'),
-        version: pack.version,
-        selection,
-      } as ReturnType<typeof checkRule>)
-    } catch {
-      const ref = crypto.randomBytes(6).toString('hex')
-      console.error('Rule evaluation failed', ref)
-      checks.push({
-        id: rule.id, title: rule.title, severity: rule.severity, source: rule.source, clause: rule.clause,
-        inputs: [], region_ids: [], confidence: null, threshold: rule.threshold ?? pack.threshold,
-        condition: DEFINITIONS[rule.operator]?.condition ?? 'Unavailable', applicability: 'Unresolved',
-        outcome: 'Unverified', reason: 'Check unavailable. Reference '+ref+'.',
-        correction: 'Request technical review with this reference.',
-      })
+    const [selection, basis] = selectRule(rule, context)
+    if (selection === 'excluded') {
+      exclusions.push({ id: rule.id, title: rule.title, reason: basis })
+      continue
     }
+    const threshold = rule.threshold === null ? pack.threshold : rule.threshold
+    checks.push({
+      ...checkRule(rule, threshold, fields, index, basis, selection === 'unresolved'),
+      version: pack.version,
+      selection,
+    } as ReturnType<typeof checkRule>)
   }
 
   const counts = { Pass: 0, Fail: 0, Warning: 0, Unverified: 0 }

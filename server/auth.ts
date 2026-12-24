@@ -8,12 +8,7 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt:${salt}:${key.toString('hex')}`
 }
 export async function verifyPassword(password: string, stored?: string): Promise<boolean> {
-  if (password.length > 256) return false
-  if (!stored) {
-    // Keep the password-work factor the same for unknown and disabled accounts.
-    await derive(password, randomBytes(16).toString('hex'), 64)
-    return false
-  }
+  if (!stored || password.length > 256) return false
   const [scheme, salt, encoded] = stored.split(':')
   if (scheme !== 'scrypt' || !salt || !encoded) return false
   const expected = Buffer.from(encoded, 'hex')

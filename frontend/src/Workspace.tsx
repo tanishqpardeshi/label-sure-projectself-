@@ -36,10 +36,9 @@ export default function Workspace({user}:{user:User}){
   if(filter)params.set(filter==='review'?'review':'status',filter==='review'?'true':filter)
   const {data,error,refresh}=useData<{items:Analysis[],total:number}>('/analyses?'+params,5000)
   const {data:reviewData}=useData<{items:Analysis[],total:number}>(user.role==='inspector'?'/analyses?status=completed&review=true&limit=1':'',15000)
-  const [sampleId]=useState(()=>crypto.randomUUID())
   async function sample(){
     setBusy(true);setFailure('')
-    try{go('analysis',(await post<Analysis>('/sample',{request_id:sampleId})).id)}
+    try{go('analysis',(await post<Analysis>('/sample')).id)}
     catch(e){setFailure((e as Error).message)}
     finally{setBusy(false)}
   }
@@ -146,7 +145,17 @@ export function Detail({id,user}:{id:string;user:User}){
   const [poll,setPoll]=useState(1300)
   const {data:a,error,refresh}=useData<Analysis>('/analyses/'+id,poll)
   const [failure,setFailure]=useState(''),[busy,setBusy]=useState(false)
-  useEffect(()=>{if(a)setPoll(['processing','queued'].includes(a.status)?1300:0)},[a])
+  useEffect(()=>{
+    if(!a){
+      if(error) setPoll(p=>Math.min(8000, Math.round((p||1300)*1.6)))
+      return
+    }
+    if(['processing','queued'].includes(a.status)){
+      setPoll(p=>Math.min(8000, error ? Math.round((p||1300)*1.6) : p ? Math.round(p*1.25) : 1300))
+    }else{
+      setPoll(0)
+    }
+  },[a,error])
   async function retry(){
     setBusy(true);setFailure('')
     try{await post('/analyses/'+id+'/retry');refresh()}
@@ -161,7 +170,7 @@ export function Detail({id,user}:{id:string;user:User}){
     <a className="row" href="#home"><ArrowLeft size={17}/> Back</a>
     <article className="card stack">
       <div role="status" className="stack">
-        <div className="spread"><Badge value={a.status}/>{a.outcome&&<Badge value={a.outcome}/>}<small className="muted">{DEMO}</small></div>
+        <div className="spread"><Badge value={a.status}/><small className="muted">{DEMO}</small></div>
         <h1>{a.name}</h1>
         <p>{a.stage}</p>
       </div>
@@ -170,10 +179,9 @@ export function Detail({id,user}:{id:string;user:User}){
       {issue}
       {a.status==='failed'
         ? <><div className="error" role="alert">{a.error||'Processing interrupted. Please retry.'}</div>
-          {!!a.raw_ocr?.length && <details><summary>Raw OCR · unverified</summary><p style={{whiteSpace:'pre-wrap'}}>{a.raw_ocr.join('\n')}</p></details>}
-          {a.owner_id===user.id && <div className="row">
+          {a.kind!=='complaint' && <div className="row">
             <button disabled={busy} onClick={retry} className="btn primary"><RefreshCw/> Retry processing</button>
-            {a.kind!=='complaint'&&<a href="#new" className="btn">Retake photos</a>}
+            <a href="#new" className="btn">Retake photos</a>
           </div>}</>
         : a.status!=='cancelled' && <p className="muted">You can leave this page and reopen this scan from your workspace.</p>}
     </article>
