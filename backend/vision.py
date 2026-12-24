@@ -62,8 +62,8 @@ def prepare(
     data: bytes, filename: str, rotation: int = 0, crop: list | None = None
 ) -> tuple[bytes, dict]:
     """Reject mismatched types, truncated bodies, oversized and multi-frame images."""
-    byte_limit = int(os.getenv("MAX_IMAGE_BYTES", "10485760"))
-    pixel_limit = int(os.getenv("MAX_PIXELS", "25000000"))
+    byte_limit = int(os.getenv("MAX_IMAGE_BYTES", "").strip() or "10485760")
+    pixel_limit = int(os.getenv("MAX_PIXELS", "").strip() or "25000000")
     if len(data) > byte_limit:
         raise ValueError(
             f"Image exceeds {byte_limit / 1048576:g} MiB. Compress it and try again."
@@ -149,7 +149,7 @@ def _version():
 
 
 def _configured_languages() -> list[str]:
-    raw = os.getenv("OCR_LANGUAGES", "eng+hin")
+    raw = os.getenv("OCR_LANGUAGES", "").strip() or "eng+hin"
     langs = [
         item.strip().lower()
         for item in raw.replace(",", "+").split("+")
@@ -161,7 +161,7 @@ def _configured_languages() -> list[str]:
 
 def engine_status() -> dict:
     """Non-sensitive OCR readiness check for /health and /api/readiness."""
-    backend = os.getenv("OCR_ENGINE", "tesseract").strip().lower() or "tesseract"
+    backend = os.getenv("OCR_ENGINE", "").strip().lower() or "tesseract"
     languages = _configured_languages()
     if backend == "paddle":
         root = os.getenv("PADDLE_MODEL_DIR", "").strip()
@@ -296,7 +296,7 @@ def _paddle(img):
 
 
 def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
-    backend = os.getenv("OCR_ENGINE", "tesseract")
+    backend = os.getenv("OCR_ENGINE", "").strip().lower() or "tesseract"
     if backend not in ("paddle", "tesseract"):
         raise RuntimeError("Unsupported OCR_ENGINE. Configure tesseract or paddle.")
     with Image.open(io.BytesIO(display_png)) as full:

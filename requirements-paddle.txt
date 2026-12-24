@@ -1,5 +1,5 @@
 # Optional PaddleOCR CPU dependencies for OCR_ENGINE=paddle.
 # Do NOT install during normal slim builds unless PaddleOCR models are pre-staged in PADDLE_MODEL_DIR.
-numpy>=1.26,<3
+numpy>=1.26,<2
 paddlepaddle==2.6.2
 paddleocr==2.10.0

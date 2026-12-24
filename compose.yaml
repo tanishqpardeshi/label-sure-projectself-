@@ -3,6 +3,7 @@ x-runtime: &runtime
   image: labelsure:local
   build:
     context: .
+    target: runtime
     args:
       INSTALL_PADDLE: ${INSTALL_PADDLE:-0}
   init: true
@@ -45,7 +46,7 @@ x-runtime: &runtime
 services:
   web:
     <<: *runtime
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${LABELSURE_PORT:-3000}:3000"]
     depends_on:
       db:
         condition: service_healthy
@@ -56,16 +57,54 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+      start_period: 20s
   worker:
     <<: *runtime
     command: ["python", "-m", "backend.worker"]
     healthcheck:
       test: ["CMD", "python", "-c", "import json,sys,urllib.request; sys.exit(json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://web:3000/health', timeout=5))['worker']!='online')"]
-      interval: 30s
+      interval: 15s
       timeout: 10s
-      retries: 2
+      retries: 4
+      start_period: 20s
     depends_on:
       web:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      objects:
+        condition: service_healthy
+  test:
+    <<: *runtime
+    image: labelsure:test
+    profiles: ["test"]
+    restart: "no"
+    build:
+      context: .
+      target: test
+      args:
+        INSTALL_PADDLE: ${INSTALL_PADDLE:-0}
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LABELSURE_DEMO: ${LABELSURE_DEMO:-1}
+      LABELSURE_WORKER: "0"
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://labelsure:${POSTGRES_PASSWORD:-labelsure_local_dev}@db:5432/labelsure}
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-objects:9000}
+      MINIO_BUCKET: ${MINIO_BUCKET:-labelsure}
+      MINIO_SECURE: ${MINIO_SECURE:-false}
+      MINIO_TLS: ${MINIO_TLS:-false}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-${MINIO_ROOT_USER:-labelsure}}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-labelsure_local_minio}}
+      OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+hin}
+      BASE_URL: http://web:3000
+      PYTHONPATH: /app
+    command: ["python", "-m", "pytest", "-q"]
+    depends_on:
+      web:
+        condition: service_healthy
+      worker:
         condition: service_healthy
       db:
         condition: service_healthy
@@ -86,20 +125,23 @@ services:
       timeout: 4s
       retries: 12
   objects:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    # minio/minio and quay.io/minio/minio anonymous pulls were discontinued in 2025/2026.
+    # Chainguard publishes a maintained, free, non-root (UID 65532) MinIO image built from source.
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:74cc9f66a90356f1313dfdaca8460bf03431d05a7e4fb1d0c1f1c1515758cc8a}
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
-    ports: ["127.0.0.1:9001:9001"]
+    ports: ["127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-labelsure}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-labelsure_local_minio}
     volumes:
       - bucket:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/live"]
       interval: 10s
       timeout: 5s
       retries: 6
+      start_period: 10s
 
 volumes:
   data:

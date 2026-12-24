@@ -385,7 +385,7 @@ def _route(s: Session, region: str, *, escalation: bool = False) -> User | None:
     """Only the operator can map state names to provisioned internal accounts."""
     key = "COMPLAINT_ESCALATIONS" if escalation else "COMPLAINT_ROUTES"
     try:
-        mapping = json.loads(os.getenv(key, "{}"))
+        mapping = json.loads(os.getenv(key, "").strip() or "{}")
         if not isinstance(mapping, dict) or not all(
             isinstance(v, str) and v.strip() for v in mapping.values()
         ):
@@ -546,7 +546,7 @@ def file_complaint(
     try:
         for i, photo in enumerate(images):
             content = photo.file.read(
-                int(os.environ.get("MAX_IMAGE_BYTES", "10485760")) + 1
+                int(os.environ.get("MAX_IMAGE_BYTES", "").strip() or "10485760") + 1
             )
             hashes.append(hashlib.sha256(content).hexdigest())
             image = attach(

@@ -9,7 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import create_engine, event, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from . import engine, storage
+from . import config, engine, storage
 from .models import (
     Analysis,
     AuditEvent,
@@ -23,11 +23,12 @@ from .models import (
     uid,
 )
 
-DEMO = os.getenv("LABELSURE_DEMO") == "1"
-SECURE = os.getenv("COOKIE_SECURE", "true" if not DEMO else "false") == "true"
+_SETTINGS = config.load_settings()
+DEMO = _SETTINGS.demo_enabled
+SECURE = _SETTINGS.cookie_secure
 ROLES = ("manufacturer", "inspector", "maintainer", "consumer")
 NAMES = ("Aarav Mehta", "Mira Rao", "Dev Shah", "Asha Nair")
-MAX_IMAGES = int(os.getenv("MAX_IMAGES_PER_ANALYSIS") or os.getenv("MAX_IMAGES", "6"))
+MAX_IMAGES = _SETTINGS.max_images
 
 
 def connect(url):
@@ -47,8 +48,14 @@ def connect(url):
     return conn
 
 
+if _SETTINGS.is_production and not _SETTINGS.uses_postgres:
+    raise RuntimeError(
+        "DATABASE_URL must point to PostgreSQL when APP_ENV=production."
+    )
+
 database = connect(
-    os.getenv("DATABASE_URL", f"sqlite:///{storage.ROOT}/labelsure.sqlite")
+    os.getenv("DATABASE_URL", "").strip()
+    or f"sqlite:///{storage.ROOT}/labelsure.sqlite"
 )
 
 

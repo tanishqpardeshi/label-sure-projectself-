@@ -1,10 +1,17 @@
 **
 !requirements.txt
+!requirements-paddle.txt
 !alembic.ini
+!pyproject.toml
+!benchmark.py
 !backend/
 !backend/**
 !samples/
 !samples/*.png
+!samples/*.jpg
+!samples/ground_truth.json
+!tests/
+!tests/**
 !migrations/
 !migrations/**
 !frontend/
