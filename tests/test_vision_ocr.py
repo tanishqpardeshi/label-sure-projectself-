@@ -152,7 +152,9 @@ def test_paddle_offline_adapter_contract(monkeypatch):
         sys.modules, "numpy", types.SimpleNamespace(asarray=lambda _: Tensor())
     )
     monkeypatch.setenv("OCR_ENGINE", "paddle")
-    monkeypatch.setattr(vision, "_paddle_model", lambda: ("test", Model()))
+    monkeypatch.setattr(
+        vision, "_paddle_model", lambda lang="en": ("test", Model())
+    )
     data = vision.recognize((HERE / "front.png").read_bytes(), "adapter", {})
     (line,) = data["lines"]
     assert line["box"] == [0, 0, 0.5, 0.1] and line["confidence"] == 0.9

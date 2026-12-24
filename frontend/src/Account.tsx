@@ -111,7 +111,7 @@ export function Readiness(){
     {error&&<p className="error" role="alert">{error}</p>}
     {!data&&!error&&<p role="status">Checking services…</p>}
     {data?.items.map(item=><article key={item.name} className="card stack">
-      <div className="spread"><h2>{item.name}</h2><span className="badge">{/^(ready|active|online|healthy)$/i.test(item.status)?<CircleCheck/>:<TriangleAlert/>}{item.status}</span></div>
+      <div className="spread"><h2>{item.name}</h2><span className="badge">{/^(ready|active|online|healthy|ok|postgresql|minio|s3|reportlab|tesseract \(available\)|paddle \(available\)|python \((tesseract|paddle)\))$/i.test(item.status)?<CircleCheck/>:<TriangleAlert/>}{item.status}</span></div>
       <p className="muted">{item.details}</p>
     </article>)}
   </section>

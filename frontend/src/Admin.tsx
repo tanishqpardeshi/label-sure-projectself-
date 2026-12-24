@@ -10,7 +10,7 @@ const roles=Object.entries(roleNames).map(([key,label])=><option key={key} value
 
 function Audit(){
   const [filter,setFilter]=useState('')
-  const {data,error,refresh}=useData<Event[]>('/audit?q='+encodeURIComponent(filter),0,15000)
+  const {data,error,refresh}=useData<Event[]>('/audit?q='+encodeURIComponent(filter),15000)
   return <section className="stack">
     <h1>Audit log</h1>
     <label>Filter by action, actor ID, target or date
@@ -26,7 +26,7 @@ function Audit(){
 }
 
 export default function Admin({page,user}:{page:'users'|'privacy';user:User}){
-  const {data,error,refresh}=useData<Account[]|Privacy>('/'+page,0,15000)
+  const {data,error,refresh}=useData<Account[]|Privacy>('/'+page,15000)
   const [busy,setBusy]=useState(false)
   const [issue,setIssue]=useState('')
   const [notice,setNotice]=useState('')

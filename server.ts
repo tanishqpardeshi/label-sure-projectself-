@@ -618,9 +618,11 @@ app.get('/api/readiness', (req, res) => {
   res.json({
     integrations: integrationStatus(),
     items: [
+      { name: 'Backend', status: 'ok', details: 'Node/Express preview compatibility host (FastAPI is the authoritative production backend).' },
+      { name: 'Database', status: remote ? 'postgresql' : 'local', details: remote ? 'PostgreSQL revision-checked checkpoint.' : 'Local single-writer checkpoint (.local/node).' },
       { name: 'Worker', status: 'online', details: 'Asynchronous preview runner; interrupted scans become retryable failures on restart.' },
       { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
-      { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: remote ? 'PostgreSQL revision checks and private object storage.' : 'Local single-writer checkpoint.' },
+      { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: remote ? 'Private S3-compatible object storage.' : 'Local single-writer checkpoint.' },
       { name: 'OCR engine', status: ocr.available ? `Python (${ocr.engine})` : 'Unavailable', details: ocr.detail },
       { name: 'PDF generation', status: pdfServiceStatus(), details: pdfServiceStatus() === 'reportlab' ? 'Shared Python snapshot renderer.' : 'Pure-Node ASCII PDF 1.4 preview fallback (no embedded images or Devanagari glyphs).' },
       { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },

@@ -72,6 +72,8 @@ export interface AnalysisRow {
   created_at: string
   updated_at: string
   status: 'draft' | 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled'
+  raw_ocr?: string[]
+  transitions?: { status: string; at: string }[]
   attempts?: number
   stage: string
   error: string
@@ -136,6 +138,7 @@ export const db = {
   uniqueRecords: new Map<string, string>(),
   audits: [] as AuditEvent[],
   heartbeat: now(),
+  retentionDays: null as number | null,
 }
 
 let checkpoint: ReturnType<typeof openCheckpoint> | Awaited<ReturnType<typeof connectRemote>> | undefined
@@ -160,16 +163,20 @@ export async function refreshStorage(startup = false) {
     for (const analysis of db.analyses.values()) {
       if (['queued', 'processing'].includes(analysis.status)) {
         analysis.status = 'failed'
+        analysis.transitions?.push({ status: 'failed', at: now() })
         analysis.stage = 'Interrupted'
         analysis.error = 'Server restarted during processing. Retry this saved inspection.'
       }
     }
   }
 }
-export async function persist() {
+export function pendingCleanup() {
+  return checkpoint && 'pendingCleanup' in checkpoint ? checkpoint.pendingCleanup() : 0
+}
+export async function persist(retryCleanup = false) {
   if (!checkpoint) return
   if (storageFailed) throw new Error('Storage unavailable. Restart after operator recovery.')
-  try { await checkpoint.write({ format: 1, data: db }) }
+  try { await checkpoint.write({ format: 1, data: db }, retryCleanup) }
   catch (error) { storageFailed = process.env.LABELSURE_STORAGE !== 'postgres-s3'; throw error }
 }
 

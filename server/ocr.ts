@@ -10,6 +10,7 @@ const args = ['-m', 'backend.node_vision']
 const limit = 160 * 1024 * 1024
 
 let pythonVisionAvailable: boolean | null = null
+let pythonPdfAvailable: boolean | null = null
 let sampleHashesReady = false
 
 function canUsePythonVision(): boolean {
@@ -18,7 +19,7 @@ function canUsePythonVision(): boolean {
   const engine = (process.env.OCR_ENGINE || 'tesseract').trim().toLowerCase()
   const probeScript = engine === 'paddle'
     ? 'import PIL, numpy, paddleocr'
-    : 'import PIL, subprocess; subprocess.check_output(["tesseract","--version"], timeout=5)'
+    : 'import PIL, subprocess; from pathlib import Path; subprocess.check_output(["tesseract","--version"], timeout=5); d=Path("backend/vision_models"); assert (d/"eng.traineddata").is_file() and (d/"hin.traineddata").is_file()'
   try {
     const probe = spawnSync(python(), ['-c', probeScript], {
       cwd: root,
@@ -49,7 +50,20 @@ export function ocrServiceStatus(): { available: boolean; engine: string; detail
 }
 
 export function pdfServiceStatus(): string {
-  return canUsePythonVision() ? 'reportlab' : 'node-fallback'
+  if (process.env.LABELSURE_PYTHON) return 'reportlab'
+  if (pythonPdfAvailable === null) {
+    try {
+      const probe = spawnSync(
+        python(),
+        ['-c', 'import os, reportlab; from pathlib import Path; d=Path(os.getenv("NOTO_FONT_DIR","").strip() or "/usr/share/fonts/truetype/noto"); assert all((d/f).is_file() for f in ("NotoSans-Regular.ttf","NotoSans-Bold.ttf","NotoSansDevanagari-Regular.ttf"))'],
+        { cwd: root, timeout: 5000, stdio: 'ignore' },
+      )
+      pythonPdfAvailable = probe.status === 0
+    } catch {
+      pythonPdfAvailable = false
+    }
+  }
+  return pythonPdfAvailable ? 'reportlab' : 'node-fallback'
 }
 
 function ensureSampleHashes() {
