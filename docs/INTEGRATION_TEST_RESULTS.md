@@ -54,3 +54,21 @@ All results below were executed directly in this Linux VM (Ubuntu 24.04 x86_64, 
 - **Health & Readiness**:
   - `GET /health` → `200`: `{"backend":"ok","database":"postgresql","object_storage":"minio","ocr_engine":"tesseract","rule_engine":"demo","pdf_generation":"reportlab","worker":"online"}`.
   - `GET /api/readiness` → unauth `401`, manufacturer `403`, maintainer `200` (all 12 items; healthy services render check icons, unapproved/sandbox items render warning icons).
+
+## Phase 4 Regression & Multi-Engine Verification (Dec 2026)
+
+| Check | Status | Result | Notes |
+|---|---|---|---|
+| `ruff check backend tests benchmarks` | `PASSED` | 0 errors | Cleaned 3 lint items (`E741`, `I001`) |
+| `unittest tests/test_engine_candidates.py` | `PASSED` | **4 / 4 passed** | Deterministic inactive `R-04` fixtures |
+| Host `.venv` `pytest -q` | `PASSED` | **200 / 200 passed, 0 failed** | 2 `httpx2` deprecation warnings (+39 new tests in `tests/test_phase4_ocr.py`) |
+| Docker `labelsure:test` `pytest -q` | `PASSED` | **200 / 200 passed, 0 failed** | Sanitized `datasets/` templates added to `test` stage only |
+| `npm run check && npm run lint && npm run build` | `PASSED` | 0 errors | Extended `Region`/`Field`/`Snapshot` types + provenance UI |
+| `npm test` | `PASSED` | **24 / 24 passed** | `screening.test.ts` improved `32/33` → **`33/33`** |
+| `tests/smoke.py` (live Docker stack) | `PASSED` | `Pass`, 5-page PDF | `web`, `worker`, `db`, `objects` healthy |
+| `tests/service_profile.py` (Docker `test`) | `PASSED` | Verified | Postgres migration, MinIO private displays, immutable snapshots |
+| `tests/e2e_phase3.py --skip-restart` | `PASSED` | **`23 / 23` exact (100.0%)**, 5/5 outcomes | Up from `21/23` (91.3%); mean turnaround `1.04 s` (down from `1.25 s`); ReportLab PDF `73,568` B |
+| Real PaddleOCR PP-OCRv4 inference (`.venv-paddle`) | `PASSED` | Executed live | `en` (`25/33`, `46/56`), `devanagari` (`14/33`, `31/56`), `hybrid` (**`33/33`, `48/56`**); ~2.7 GiB RSS |
+| Real commercial package photograph accuracy | `BLOCKED_EXTERNAL` | `0` photos supplied | Unverified; target 50 products / ~150 photos |
+| Legal review approval (`docs/LEGAL_REVIEW.csv`) | `BLOCKED_LEGAL` | `0 / 45` approved | Inactive candidates only |
+

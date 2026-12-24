@@ -8,6 +8,8 @@
 - ~~`tests/node/http.test.ts` & `resilience.test.ts` & `npm run check:server`~~ → **Resolved** (`24/24` Node tests passing).
 - ~~`npm ci` lockfile mismatch (`tsx@4.23.16`) & `Admin.tsx` TS2554~~ → **Resolved**.
 - ~~`.dockerignore` missing `requirements-paddle.txt` & Docker `test` stage discrepancy~~ → **Resolved**.
+- ~~PaddleOCR runtime inference & Python 3.12 `setuptools` dependency~~ → **Resolved in Phase 4** (live PP-OCRv4 `en`, `devanagari`, and `hybrid` inference verified in `.venv-paddle` using `scripts/setup_ocr_models.{sh,ps1}`; ~2.7 GiB RSS, so kept opt-in).
+- ~~Synthetic `250 6` / `0 ६` OCR unit misses on `crackers.jpg`, `Zero-Quantity`, and `Assam Tea`~~ → **Resolved in Phase 4** via real pixel `--psm 7` crop re-OCR (`33/33` `samples/`, `23/23` unseen synthetic E2E).
 
 ## 2. Legal & Domain Review Blockers (`BLOCKED_LEGAL`)
 
@@ -22,8 +24,8 @@
 
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
-| Pre-staged PP-OCRv4 models (`PADDLE_MODEL_DIR`) & `protobuf` runtime check | `LS-08` (Paddle option) | Stage `det/`, `rec/`, `cls/` `inference.pdmodel` files, set `INSTALL_PADDLE=1`, `OCR_ENGINE=paddle`, `PADDLE_MODEL_DIR`, and benchmark vs Tesseract. |
-| Real commercial package photograph corpus | `LS-08`, `LS-09`, `TBD-04` | Collect consented real-world photos (glare, curves, blur, Hindi/mixed scripts) to measure production accuracy and calibrate confidence thresholds. |
+| Real commercial package photograph corpus (`0/50` products) | `LS-08`, `LS-09`, `TBD-04` | Collect authorized real-world photos (`50` products / `~150` package-side photos) to validate production accuracy and fit confidence calibration (`MIN_CALIBRATION_SAMPLES = 30`). |
+| Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`~2.7 GiB` RSS) | `LS-08` (Hybrid option) | Allocate `>= 4 GiB` RAM per ML worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
 | Authorized barcode / GTIN product catalogue API | `LS-40` | Provide licensed API adapter & credentials before setting `ENABLE_PRODUCT_LOOKUP=1`. |
 | Live marketplace partner API & webhook contract | `LS-42`, `LS-43` | Provide partner credentials & sandbox contract before setting `ENABLE_MARKETPLACE=1`. |
 | Calibrated IoT weighing device & driver | `LS-50`, `LS-51`, `R-13` | Provide certified hardware interface before setting `ENABLE_SCALE=1`. |

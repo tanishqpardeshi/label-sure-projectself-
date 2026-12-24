@@ -1,3 +1,13 @@
+## Phase 4 Advanced OCR, Reliability & Field Extraction (Dec 2026)
+
+- **Branch**: `feature/phase-4-ocr-enhancement` (based on `feature/phase-3-integration` at `adda29330a2880874a181c463d027c8dfeccacce`).
+- **Key Deliverables**: Conditional preprocessing & quality checks (`backend/vision_preprocess.py`), multi-panel duplicate/conflict summary (`backend/vision_multi.py`), upgraded `backend/vision.py` (`tesseract`/`paddle`/`hybrid`, real pixel crop re-OCR, per-script PP-OCRv4 model directories), expanded explicit-label extraction & confusion detection (`backend/vision_fields.py`), calibration policy (`backend/calibration.py`, default `0.85` unchanged), dataset schema/split tooling (`backend/dataset.py`, `datasets/`), reproducible benchmark (`benchmarks/ocr_benchmark.py`), `scripts/setup_ocr_models.{sh,ps1}`, minimal additive UI provenance (`Intake.tsx`, `Report.tsx`, `api.ts`).
+- **Verified**: `ruff` clean; `unittest` **4/4**; `pytest -q` **200/200** (host & Docker `labelsure:test`); `npm check/lint/build` clean; `npm test` **24/24** (`screening.test.ts` **33/33**); live `tests/smoke.py` & `tests/service_profile.py` PASS; `tests/e2e_phase3.py --skip-restart` **23/23** (up from `21/23`, mean `1.04 s`); real PP-OCRv4 CPU inference verified (`en`, `devanagari`, `hybrid`).
+- **Still Blocked (NOT production ready)**: Real commercial product photo corpus (`0/50` target products), confidence calibration (`<30` real samples), legal approval (`0/45` in `docs/LEGAL_REVIEW.csv`), Indic scripts (`tam`/`ben`/`tel`), TLS/OIDC/SigNoz/backup rehearsal.
+- **Exact Next Checkpoint**: Collect authorized real commercial packaging photos (`50` products / `~150` photos), run `benchmarks/ocr_benchmark.py --manifest`, fix `"Product: Imported Pasta"` label boundary edge case, calibrate per-field thresholds on the `calibration` split, and complete qualified legal review before enabling non-demo rules.
+
+---
+
 ## Phase 3 Full Backend, Docker, DB, MinIO, OCR & E2E Verification (Dec 2026)
 
 - **Branch**: `feature/phase-3-integration` (branched from `feature/india-regulatory-guidance` at Phase 2 commit `862f00c6d98056390dabab418053e215f191e966`).
