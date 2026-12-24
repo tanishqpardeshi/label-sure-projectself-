@@ -21,7 +21,7 @@ All results below were executed directly in this Linux VM (Ubuntu 24.04 x86_64, 
 | `.venv/bin/python -m unittest tests/test_engine_candidates.py` | `PASSED` | **4 / 4 passed, 0 failed** | Config validation & strictly inactive `R-01`–`R-13` + `R-04` USP math |
 | `.venv/bin/python -m pytest -q` (host `.venv`) | `PASSED` | **161 / 161 passed, 0 failed** | 2 httpx2 deprecation warnings; fixed `_paddle_model` mock signature in `tests/test_vision_ocr.py` |
 | `docker compose --profile test run --rm --no-deps test` (`ruff` + `unittest` + `pytest -q`) | `PASSED` | **161 / 161 passed, 0 failed** | Rebuilt `labelsure:test` rerun `test_vision_ocr.py`: **19 / 19 passed** |
-| Live E2E (`scratch/e2e_phase3.py` vs live stack) | `PASSED` | All assertions passed | Unseen 5-product synthetic benchmark (`21/23`), PDF, negatives, concurrency, isolation, restarts |
+| Live E2E (`tests/e2e_phase3.py` vs live stack) | `PASSED` | All assertions passed | Unseen 5-product synthetic benchmark (`21/23`), PDF, negatives, concurrency, isolation, restarts |
 | Playwright headless Chromium (`1440×900` & `360×800`) | `PASSED` | `PLAYWRIGHT_E2E_UI=OK` | Login, workspace, report, evidence image, tabs, readiness check icons, 0 mobile overflow, 0 console errors |
 | Built-in `browser` subagent webview probe | `BLOCKED_ENVIRONMENT` | Blocked at demo POST (`403` empty non-JSON body) | Webview proxy blocked `POST /api/demo`; same endpoint returned `200 OK` via `curl`, `httpx`, and Playwright Chromium |
 | Live PaddleOCR inference (`OCR_ENGINE=paddle`) | `BLOCKED_EXTERNAL` | Wheel dry-run OK only | Requires pre-staged PP-OCRv4 `det`/`rec`/`cls` models in `PADDLE_MODEL_DIR` |

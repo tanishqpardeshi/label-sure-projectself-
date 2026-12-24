@@ -21,7 +21,7 @@ Updated from Phase 2 preview results to reflect live **Mode A (Docker Compose: F
 | `python -m unittest tests/test_engine_candidates.py` | `PASSED` | **4 / 4 passed, 0 failed** |
 | `python -m pytest -q` (host `.venv`) | `PASSED` | **161 / 161 passed, 0 failed** (2 httpx2 warnings) |
 | `python -m pytest -q` (Docker `labelsure:test`) | `PASSED` | **161 / 161 passed, 0 failed**; rebuilt `test_vision_ocr.py` **19 / 19** |
-| Live E2E (`scratch/e2e_phase3.py`) | `PASSED` | Unseen 5-product synthetic benchmark (`21/23`, 0 false Pass), ReportLab PDF (`₹` + Devanagari + 4 crops), negative cases, 5x concurrency, isolation, `web` & `db`/`objects` restarts |
+| Live E2E (`tests/e2e_phase3.py`) | `PASSED` | Unseen 5-product synthetic benchmark (`21/23`, 0 false Pass), ReportLab PDF (`₹` + Devanagari + 4 crops), negative cases, 5x concurrency, isolation, `web` & `db`/`objects` restarts |
 | Playwright Chromium (`1440×900` & `360×800`) | `PASSED` | `PLAYWRIGHT_E2E_UI=OK`, 0 mobile overflow, 0 console errors |
 | Built-in `browser` subagent webview | `BLOCKED_ENVIRONMENT` | Proxy returned synthetic `403` (empty body) on `POST /api/demo`; direct `curl`/`httpx`/Playwright succeeded (`200`) |
 | PaddleOCR live model inference | `BLOCKED_EXTERNAL` | Wheel dry-run OK (`numpy<2`); no pre-staged `PADDLE_MODEL_DIR` models |
