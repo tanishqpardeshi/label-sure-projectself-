@@ -15,8 +15,9 @@ export interface User {
   id: string; email: string; name: string; role: Role
   prefs: Record<'assignment' | 'batch' | 'review' | 'rules', boolean>
 }
-export type Region = {id: string; image_id: string; text: string; box:[number,number,number,number]; confidence: number|null}
-export type Field = {key:string; label:string; raw:string; value:string; unit:string; confidence:number|null; region_ids:string[]; issue:string; source:'ocr'|'reviewer'}
+export type Recovery = {method:string; reason:string; original_text:string; original_confidence:number|null; candidate_text:string; candidate_confidence:number|null; adopted:boolean; conflict?:boolean; agreement?:boolean}
+export type Region = {id: string; image_id: string; text: string; box:[number,number,number,number]; confidence: number|null; raw_text?:string; script?:string; engine?:string; engine_version?:string; recovery?:Recovery}
+export type Field = {key:string; label:string; raw:string; value:string; unit:string; confidence:number|null; region_ids:string[]; issue:string; source:'ocr'|'reviewer'; details?:Record<string,any>}
 export type Context = {category:string; origin:string; jurisdiction:string; date:string; exception:string; region:string; [key: string]:any}
 export type ImageAsset = {id:string; panel:string; filename:string; status:string; metadata:Record<string,any>}
 export interface Analysis {

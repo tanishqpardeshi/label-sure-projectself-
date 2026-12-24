@@ -30,6 +30,8 @@ export type Snapshot = {
   coverage: {checked: number; unresolved: number}; severity_counts: {blocking: number; advisory: number}
   outcome: Result | 'No applicable checks'; needs_review: boolean
   counts: Record<Result, number>; checks: Check[]; exclusions: Array<{ id: string; title: string; reason: string }>
+  image_quality?: Record<string, { quality_score?: number; issues?: string[]; feedback?: string[]; suitable?: boolean }>
+  multi_panel?: Record<string, any>
 }
 type Props = { user: User; analysis: Analysis; go: typeof go; refresh: () => void }
 type Show = (region: Region) => void
@@ -365,8 +367,18 @@ function Viewer({ report, selected, panel, setPanel, inspect }: {
       <div aria-live="polite" className="rv-meta">
         {selected ? <>
           <div className="rv-quote"><strong>{selected.text}</strong></div>
+          {selected.raw_text && selected.raw_text !== selected.text && (
+            <p className="rv-meta">Original OCR: {selected.raw_text}{selected.recovery?.method ? ` · Re-read via ${selected.recovery.method}` : ''}</p>
+          )}
+          {selected.recovery?.conflict && (
+            <p className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Conflicting OCR readings ({selected.recovery.candidate_text}) — verify on photo</p>
+          )}
           {fields.length > 0 && <p>{fields.map(f => f.label + ' · ' + fieldValue(f)).join(' / ')}</p>}
-          <p>Region confidence · {confidence(selected.confidence)}</p>
+          <p>
+            Region confidence · {confidence(selected.confidence)}
+            {selected.script && selected.script !== 'Unknown' ? ` · ${selected.script}` : ''}
+            {selected.confidence != null && selected.confidence < report.pack.threshold ? ` (below ${report.pack.threshold} threshold)` : ''}
+          </p>
         </> : regions.length ? 'Select an outlined box to inspect the reading and linked fields.' : 'No text regions were detected on this panel.'}
       </div>
     </div>
@@ -471,7 +483,7 @@ function Fields({ report, show, selected }: { report: Snapshot; show: Show; sele
             <span className="rv-grow">{fields[0].label}
               <small>{fields.length > 1 ? fields.length + ' candidates' : fieldValue(fields[0])}</small>
             </span>
-            {(fields.length > 1 || fields.some(f=>f.issue)) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Needs review</span>}
+            {(fields.length > 1 || fields.some(f=>f.issue || (f.confidence != null && f.confidence < report.pack.threshold))) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Needs review</span>}
             <ChevronDown/>
           </summary>
           <div className="rv-ladder">
@@ -639,6 +651,15 @@ export default function Report({ analysis, user, go, refresh }: Props) {
               <dt>Exception</dt><dd>{c.exception || 'None recorded'}</dd>
               <dt>OCR engines</dt><dd>{report.engines.join(' · ') || 'Unavailable'}</dd>
               <dt>Confidence</dt><dd>Minimum {report.pack.threshold} unless overridden per check.</dd>
+              {report.image_quality && Object.keys(report.image_quality).length > 0 && <>
+                <dt>Image quality</dt>
+                <dd>{report.images.map(img => {
+                  const q = report.image_quality?.[img.id]
+                  if (!q) return null
+                  const flags = q.issues?.length ? q.issues.join(', ') : 'clear'
+                  return `${img.panel}: ${Math.round((q.quality_score ?? 0) * 100)}% (${flags})`
+                }).filter(Boolean).join(' · ')}</dd>
+              </>}
             </dl>
             {!children.length && !report.parent_id && <p className="rv-meta">No linked analyses.</p>}
             {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}><ArrowLeft size={15}/>Original report · {report.parent_id}</button>}

@@ -13,7 +13,7 @@ const primarySlots=[
   {panel:'Back',label:'Back',hint:'MRP, dates, manufacturer',optional:false},
   {panel:'Side',label:'Side',hint:'Barcode, ingredients, extra text',optional:true},
 ] as const
-const sides=['Front','Back','Side','Other']
+const sides=['Front','Back','Left','Right','Top','Bottom','Side','Other']
 
 export function CameraDialog({accept,uploadFallback,close,panelLabel}:{
   accept:(photo:File)=>void
