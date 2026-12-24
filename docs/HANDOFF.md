@@ -1,3 +1,14 @@
+## Phase 3 Full Backend, Docker, DB, MinIO, OCR & E2E Verification (Dec 2026)
+
+- **Branch**: `feature/phase-3-integration` (branched from `feature/india-regulatory-guidance` at Phase 2 commit `862f00c6d98056390dabab418053e215f191e966`).
+- **Environment**: Docker 29.10.0 + Compose v5.8.0 (Mode A), Python 3.12.16 (`.venv` + containers), Node v22.23.5, Tesseract 5.3.0 (Docker) / 5.3.4 (host), PostgreSQL 16, Chainguard MinIO (`cgr.dev/chainguard/minio@sha256:74cc9f66...`, non-root UID 65532, `wget` healthcheck).
+- **Verified**: `docker compose up --build -d` (all 4 services healthy), `alembic check` clean (`755cb25bbd57`), `tests/smoke.py` PASS, `tests/service_profile.py` PASS, `npm ci` + `check` + `lint` + `build` PASS, `npm test` **24/24** (`ocr.test.ts` 6/6, `http.test.ts` 1/1, `resilience.test.ts` 3/3), `ruff` clean, `unittest` **4/4**, `pytest -q` **161/161** (host & Docker `labelsure:test`), unseen 5-product synthetic benchmark (`21/23`, 0 false Pass), ReportLab PDF (`73,449` B, 5 pages, 4 crops, `₹` + Devanagari), negatives, 5x concurrency, cross-user isolation, `web` & `db`/`objects` restarts, Playwright Chromium (`1440×900` & `360×800`).
+- **New docs**: [PHASE_3_REPORT.md](PHASE_3_REPORT.md), [CONFIGURATION_STATUS.md](CONFIGURATION_STATUS.md), [INTEGRATION_TEST_RESULTS.md](INTEGRATION_TEST_RESULTS.md), [OCR_BENCHMARK.md](OCR_BENCHMARK.md), [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+- **Still blocked (NOT production ready)**: 0/45 `LEGAL_REVIEW.csv` approved (`BLOCKED_LEGAL`), real commercial photo corpus, PaddleOCR staged models (`PADDLE_MODEL_DIR`), TLS/OIDC/SigNoz/backup rehearsal, partner APIs & hardware.
+- **Exact next checkpoint**: Collect authorized real-world product label photos + stage PP-OCRv4 models to benchmark PaddleOCR vs Tesseract (fixing `g`→`६`/`6` confusions), complete qualified legal review in `docs/LEGAL_REVIEW.csv`, and rehearse PostgreSQL+MinIO backup/restore with TLS/OIDC before any shared deployment.
+
+---
+
 ## Phase 2 Stabilization & LS-DEV-001 Alignment (Dec 2026)
 
 See [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md), [LOCAL_SETUP.md](LOCAL_SETUP.md), [TEST_RESULTS.md](TEST_RESULTS.md), [REMAINING_BLOCKERS.md](REMAINING_BLOCKERS.md), [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md), [progress.md](progress.md), [feature-matrix.md](feature-matrix.md), [environment.md](environment.md), and [labelsure-reference.md](labelsure-reference.md).
