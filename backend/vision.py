@@ -416,9 +416,65 @@ def _numeric_anchors(text: str) -> list[str]:
     return _NUM_ANCHOR_RE.findall(trans)
 
 
+def _box_iou(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+    ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+    ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+    iw, ih = max(0.0, ix1 - ix0), max(0.0, iy1 - iy0)
+    inter = iw * ih
+    if inter <= 0.0:
+        return 0.0
+    aa = max(0.0, a[2] - a[0]) * max(0.0, a[3] - a[1])
+    ab = max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
+    return inter / max(1e-9, aa + ab - inter)
+
+
+def _merge_psm3_lines(primary_rows: list, psm3_rows: list) -> list:
+    """Append boxed/callout lines detected by PSM 3 that PSM 6 completely missed.
+
+    Also allows an overlapping PSM 3 line to supersede an unparsed/corrupted critical
+    PSM 6 line only when PSM 3 parses cleanly with matching numeric anchors.
+    """
+    merged = list(primary_rows)
+    for cand in psm3_rows:
+        cx0, cy0, cx1, cy1, ctext, cscore = cand
+        if cx1 <= cx0 or cy1 <= cy0 or not ctext.strip():
+            continue
+        best_idx = -1
+        best_iou = 0.0
+        for idx, base in enumerate(merged):
+            iou = _box_iou((cx0, cy0, cx1, cy1), (base[0], base[1], base[2], base[3]))
+            if iou > best_iou:
+                best_iou = iou
+                best_idx = idx
+        if best_iou < 0.25:
+            # Check center containment so nested/tighter text boxes aren't duplicated.
+            ccx, ccy = (cx0 + cx1) / 2.0, (cy0 + cy1) / 2.0
+            inside = any(
+                b[0] <= ccx <= b[2] and b[1] <= ccy <= b[3]
+                for b in merged
+            )
+            if not inside:
+                merged.append(cand)
+        elif best_idx >= 0:
+            base = merged[best_idx]
+            orig_k, orig_v, _, orig_issue = _extract_line_signature(base[4])
+            cand_k, cand_v, _, cand_issue = _extract_line_signature(ctext)
+            if (
+                cand_k in _CRITICAL_KEYS
+                and cand_v
+                and not cand_issue
+                and (not orig_v or orig_issue or orig_k != cand_k)
+            ):
+                orig_nums = _numeric_anchors(base[4])
+                cand_nums = _numeric_anchors(ctext)
+                if cand_nums and (not orig_nums or all(n in cand_nums for n in orig_nums)):
+                    merged[best_idx] = cand
+    return merged
+
+
 def _needs_recheck(text: str, score: float | None) -> tuple[bool, str]:
     """Decide whether a line deserves real pixel-level re-recognition."""
-    key, value, _, issue = _extract_line_signature(text)
+    key, value, unit, issue = _extract_line_signature(text)
     if key in _CRITICAL_KEYS and (not value or issue):
         return True, f"unparsed_{key}"
     if key in _CRITICAL_KEYS and score is not None and score < 0.85:
@@ -429,18 +485,22 @@ def _needs_recheck(text: str, score: float | None) -> tuple[bool, str]:
         key == "net_quantity" or re.search(r"\bnet\b", text, re.IGNORECASE)
     ):
         return True, "suspected_unit_glyph"
-    # Paddle en_dict frequently maps ₹ to 'F' before digits on MRP lines.
-    if key == "mrp" and re.search(r"\bF\s*[0-9]", text):
+    # OCR engines occasionally misread the ₹ glyph as F/¥/¢/€/=/रे/I!/If/R before MRP digits.
+    if key == "mrp" and not unit and re.search(r"(?:^|[:\s])(?:[¥¢€=~F]|रे|I!|If|R)\s*[0-9]", text):
         return True, "suspected_rupee_glyph"
     return False, ""
 
 
 def _recheck_with_tesseract(
-    clean_img: Image.Image, box_px: tuple[int, int, int, int], original_text: str
+    clean_img: Image.Image, box_px: tuple[int, int, int, int], original_text: str, *, reason: str = ""
 ) -> tuple[str, float, str] | None:
     """Re-read one cropped line with Tesseract PSM 7 on clean upscaled pixels."""
     crop = preprocess_line_crop(clean_img, box_px)
-    langs = "eng+hin" if _DEVANAGARI_RE.search(original_text) and not re.search(r"^\s*net\b", original_text, re.IGNORECASE) else "eng"
+    use_hin = reason == "suspected_rupee_glyph" or (
+        bool(_DEVANAGARI_RE.search(original_text))
+        and not re.search(r"^\s*net\b", original_text, re.IGNORECASE)
+    )
+    langs = "eng+hin" if use_hin else "eng"
     try:
         _, rows = _run_tesseract_tsv(crop, langs, psm=7)
     except (OSError, subprocess.SubprocessError):
@@ -473,6 +533,9 @@ def _recheck_with_paddle(
     return text, conf, f"paddle_crop_{lang}"
 
 
+_DATE_KEYS = {"manufacture_date", "packing_date", "import_date", "best_before", "use_by"}
+
+
 def _reconcile_candidate(
     original_text: str,
     original_conf: float | None,
@@ -501,17 +564,26 @@ def _reconcile_candidate(
         recovery["agreement"] = True
         return original_text, original_conf, recovery, False
 
-    # Case 1: Original was unparsed / had issue; candidate parses cleanly AND matches numeric anchor.
+    # Case 1: Original was unparsed / had issue; candidate parses cleanly AND matches numeric anchors.
     if (not orig_v or orig_issue) and cand_k and cand_v and not cand_issue:
         orig_nums = _numeric_anchors(original_text)
         cand_nums = _numeric_anchors(candidate_text)
-        anchor_ok = bool(cand_nums) and (cand_nums[0] in orig_nums or not orig_nums)
-        # Special case: ₹ -> F in Paddle en_dict; numeric value still matches exactly.
-        if orig_k == "mrp" and cand_k == "mrp" and orig_v and cand_v == orig_v and cand_u == "INR":
-            anchor_ok = True
+        adopted_conf = candidate_conf
+        if cand_k in _DATE_KEYS:
+            # Dates must retain every numeric component seen in the primary read; if the
+            # primary read was truncated/corrupted (<3 numeric tokens), cap confidence below
+            # 0.85 so a guessed digit (e.g. 2027-03-z -> 2027-03-02) routes to human review.
+            anchor_ok = bool(cand_nums) and (not orig_nums or all(n in cand_nums for n in orig_nums))
+            if len(orig_nums) < 3:
+                adopted_conf = min(candidate_conf, 0.84)
+        else:
+            anchor_ok = bool(cand_nums) and (cand_nums[0] in orig_nums or not orig_nums)
+            # Special case: ₹ -> F/¥/रे in OCR; numeric value must still match exactly.
+            if orig_k == "mrp" and cand_k == "mrp" and orig_v and cand_v == orig_v and cand_u == "INR":
+                anchor_ok = True
         if anchor_ok and candidate_conf >= 0.70:
             recovery["adopted"] = True
-            return candidate_text, candidate_conf, recovery, False
+            return candidate_text, adopted_conf, recovery, False
 
     # Case 2: Both parsed cleanly to DIFFERENT values -> preserve conflict, do NOT pick blindly!
     if orig_k and cand_k == orig_k and orig_v and cand_v and (orig_v != cand_v or orig_u != cand_u):
@@ -592,6 +664,18 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
 
         if primary == "tesseract":
             engine_label, engine_ver, raw_rows = _tesseract(img)
+            # Supplemental PSM 3 pass recovers boxed/callout declarations (e.g. MRP badges)
+            # that Tesseract PSM 6's uniform-block assumption skips on multi-zone labels.
+            if (
+                os.getenv("OCR_ENABLE_PSM3_FALLBACK", "1").strip() != "0"
+                and not quality["is_blank"]
+            ):
+                langs = "+".join(_configured_languages())
+                try:
+                    _, psm3_rows = _run_tesseract_tsv(img, langs, psm=3)
+                    raw_rows = _merge_psm3_lines(raw_rows, psm3_rows)
+                except (OSError, subprocess.SubprocessError):
+                    pass
             rows = [
                 (left, top, right, bottom, txt, sc, _rect_polygon(left, top, right, bottom))
                 for left, top, right, bottom, txt, sc in raw_rows
@@ -615,24 +699,21 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
             final_engine = primary_name
             recovery = None
 
-            # Real pixel-level re-recognition on uncertain/unparseable critical lines.
-            # Skip re-OCR when deskew rotated the frame relative to clean_for_reocr? No,
-            # clean_for_reocr IS already aligned with img!
             need, reason = _needs_recheck(text, score)
             if need and not quality["is_blank"]:
                 cand = None
                 if backend == "hybrid":
-                    if primary_name == "tesseract":
+                    if primary_name == "tesseract" and reason != "suspected_rupee_glyph":
                         cand = _recheck_with_paddle(clean_for_reocr, (left, top, right, bottom), text)
                         if cand is None:
                             warnings.append("Secondary engine (paddle) unavailable for uncertain region; used crop re-OCR.")
-                            cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                            cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text, reason=reason)
                     else:
-                        cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                        cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text, reason=reason)
                 elif primary_name == "tesseract":
-                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text, reason=reason)
                 elif primary_name == "paddle" and reason == "suspected_rupee_glyph":
-                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text, reason=reason)
 
                 if cand is not None:
                     cand_text, cand_conf, method = cand
