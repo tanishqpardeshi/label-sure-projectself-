@@ -86,6 +86,13 @@ Only required when running the full **Python/FastAPI + Docker Compose** stack or
 - **Verified**: `samples/` `32/33` → **`33/33`** (`tesseract_improved` & `hybrid`); `phase4_regression_synthetic` `44/56` → `47/56` (`tesseract_improved`) / **`48/56`** (`hybrid`); `tests/e2e_phase3.py --skip-restart` `21/23` → **`23/23`** (`1.04 s` mean, `Zero-Quantity` `Fail`, `Assam Tea` `Warning`); `npm test` **24/24** (`screening.test.ts` **33/33**); `ruff` clean; `unittest` **4/4**; `pytest -q` **200/200** (host & Docker `labelsure:test`).
 - **Docs added/updated**: `PHASE_4_REPORT.md`, `OCR_ARCHITECTURE.md`, `OCR_MODEL_SETUP.md`, `OCR_CALIBRATION.md`, `DATASET_GUIDE.md`, `FIELD_EXTRACTION.md`, `KNOWN_OCR_LIMITATIONS.md`, `OCR_BENCHMARK.md`, `INTEGRATION_TEST_RESULTS.md`, `feature-matrix.md`, `progress.md`, `HANDOFF.md`, `REMAINING_BLOCKERS.md`.
 
+### Turn 5b — Phase 4 `LabelSure_Synthetic_v1` Dataset Integration (`SYNTHETIC`)
+- Validated all 150 images (1200×900 JPEGs, `0` missing, `0` SHA-256 mismatches, `0` split overlap) across `30` dev / `10` cal / `10` held-out test SKUs in gitignored `datasets/synthetic/LabelSure_Synthetic_v1/`.
+- Added leak-free runner [`tests/e2e_synthetic_dataset.py`](../tests/e2e_synthetic_dataset.py) (opaque `panel_1..3.jpg` filenames, never `/api/sample`) and offline scorer [`benchmarks/score_synthetic_v1.py`](../benchmarks/score_synthetic_v1.py) wrapping unmodified `score.py`.
+- Applied generalizable `development`-split fixes (supplemental `--psm 3` boxed-callout merge, `₹` glyph `--psm 7 eng+hin` crop re-check, date-anchor `<0.85` safety cap, date-label regex boundary), confirmed `t=0.85` on `calibration`, and froze at `3bd490320cfcebff34c77f7cfe608eb2cf5b8b82` before running held-out `test` and all 50 SKUs through live FastAPI.
+- **Verified (`SYNTHETIC` only):** Live FastAPI & `tesseract_improved` `257/288 (89.24%, 0 FP, 8/8 absent, 4/4 conflict, 259/259 evidence)` (`dev` `151/170`, `cal` `55/59`, held-out `test` `51/59` vs baseline `47/59`); `hybrid` `256/288 (88.89%, 0 FP)`; `paddle_en` `254/288 (88.19%, 9 FP, 4.1–5.2 GiB RSS)`; `paddle_dev` `123/288 (42.71%, 80 FP)`.
+- **Reports generated:** `OCR_RESULTS.json`, `OCR_RESULTS.csv`, `OCR_ERROR_ANALYSIS.md`, `OCR_ENGINE_COMPARISON.md`, `PHASE_4_DATASET_REPORT.md`.
+
 ## Exact Next Unfinished Task
 
 1. Collect authorized real-world commercial package label photos (`50` products / `~150` photos per `docs/DATASET_GUIDE.md`), run `benchmarks/ocr_benchmark.py --manifest`, and fit per-field thresholds on the `calibration` split (`MIN_CALIBRATION_SAMPLES = 30`).

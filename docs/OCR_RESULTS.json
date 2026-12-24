@@ -1,0 +1,5286 @@
+{
+  "dataset": "LabelSure_Synthetic_v1",
+  "source_type": "SYNTHETIC",
+  "disclaimer": "Synthetic typeset label results only. Does NOT measure real-world camera accuracy, legal compliance, or production readiness.",
+  "frozen_code_sha": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82",
+  "confidence_threshold": 0.85,
+  "runs": [
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 151,
+      "total_fields": 170,
+      "exact_accuracy_pct": 88.82,
+      "per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "net_quantity": 8,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          12,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          30,
+          35
+        ]
+      },
+      "unverified_count": 31,
+      "unverified_rate_pct": 18.24,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "151/151",
+      "latency_mean_ms": 5603.8,
+      "latency_median_ms": 5668.6,
+      "latency_p95_ms": 6790.3,
+      "peak_rss_mb": 46.8,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          null
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          null
+        ],
+        [
+          "LSX009",
+          "net_quantity",
+          [
+            "200",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          null
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          null
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "43.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "145"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "520"
+        ]
+      ],
+      "file": "api_development.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 145,
+      "total_fields": 170,
+      "exact_accuracy_pct": 85.29,
+      "per_field": {
+        "product_name": [
+          27,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          13,
+          27
+        ],
+        "manufacture_date": [
+          25,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 14,
+        "manufacture_date": 3,
+        "product_name": 3,
+        "batch": 3,
+        "net_quantity": 7,
+        "use_by": 3
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          11,
+          18
+        ],
+        "biscuits": [
+          15,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          15,
+          16
+        ],
+        "grocery": [
+          29,
+          34
+        ],
+        "household": [
+          13,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          29,
+          35
+        ]
+      },
+      "unverified_count": 33,
+      "unverified_rate_pct": 19.41,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "143/143",
+      "latency_mean_ms": 2212.0,
+      "latency_median_ms": 2179.7,
+      "latency_p95_ms": 2671.7,
+      "peak_rss_mb": 34.9,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX001",
+          "manufacture_date",
+          "2026-01-11",
+          ""
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          null
+        ],
+        [
+          "LSX009",
+          "net_quantity",
+          [
+            "200",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "mrp",
+          [
+            "173.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "net_quantity",
+          [
+            "150",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX016",
+          "mrp",
+          [
+            "94.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX021",
+          "mrp",
+          [
+            "179.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          null
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX034",
+          "mrp",
+          [
+            "38.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          null
+        ],
+        [
+          "LSX037",
+          "mrp",
+          [
+            "89.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX043",
+          "mrp",
+          [
+            "191.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "43.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          ""
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "520"
+        ]
+      ],
+      "file": "dev_tesseract_baseline.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_improved",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 151,
+      "total_fields": 170,
+      "exact_accuracy_pct": 88.82,
+      "per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "net_quantity": 8,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          12,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          30,
+          35
+        ]
+      },
+      "unverified_count": 31,
+      "unverified_rate_pct": 18.24,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "151/151",
+      "latency_mean_ms": 4681.3,
+      "latency_median_ms": 4716.8,
+      "latency_p95_ms": 5773.8,
+      "peak_rss_mb": 54.1,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          null
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          null
+        ],
+        [
+          "LSX009",
+          "net_quantity",
+          [
+            "200",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          null
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          null
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "43.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "145"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "520"
+        ]
+      ],
+      "file": "dev_tesseract_improved_v2.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_en",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 149,
+      "total_fields": 170,
+      "exact_accuracy_pct": 87.65,
+      "per_field": {
+        "product_name": [
+          24,
+          30
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "mrp": [
+          14,
+          27
+        ],
+        "manufacture_date": [
+          28,
+          28
+        ],
+        "use_by": [
+          27,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 13,
+        "net_quantity": 2,
+        "use_by": 1
+      },
+      "per_field_false_pass": {
+        "product_name": 6
+      },
+      "per_category": {
+        "beverages": [
+          15,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          17,
+          17
+        ],
+        "dairy": [
+          13,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          14,
+          17
+        ],
+        "imported": [
+          14,
+          16
+        ],
+        "snacks": [
+          28,
+          35
+        ]
+      },
+      "unverified_count": 16,
+      "unverified_rate_pct": 9.41,
+      "false_pass_count": 6,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "163/163",
+      "latency_mean_ms": 5889.6,
+      "latency_median_ms": 4504.2,
+      "latency_p95_ms": 14689.1,
+      "peak_rss_mb": 5151.8,
+      "misses": [
+        [
+          "LSX001",
+          "product_name",
+          "Masala Crisps",
+          "Masala"
+        ],
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "20.50",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "71.00",
+            ""
+          ]
+        ],
+        [
+          "LSX008",
+          "product_name",
+          "Banana Chips",
+          "Banana"
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "net_quantity",
+          [
+            "125",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "mrp",
+          [
+            "173.00",
+            "INR"
+          ],
+          [
+            "173.00",
+            ""
+          ]
+        ],
+        [
+          "LSX013",
+          "use_by",
+          "2027-04-23",
+          null
+        ],
+        [
+          "LSX016",
+          "mrp",
+          [
+            "94.00",
+            "INR"
+          ],
+          [
+            "94.00",
+            ""
+          ]
+        ],
+        [
+          "LSX018",
+          "product_name",
+          "Fresh Paneer",
+          "Fresh"
+        ],
+        [
+          "LSX018",
+          "mrp",
+          [
+            "128.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "196.00",
+            ""
+          ]
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          "Grape Juice."
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "66.50",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "mrp",
+          [
+            "38.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          "Assam"
+        ],
+        [
+          "LSX037",
+          "mrp",
+          [
+            "89.50",
+            "INR"
+          ],
+          [
+            "89.50",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "mrp",
+          [
+            "174.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX043",
+          "mrp",
+          [
+            "191.00",
+            "INR"
+          ],
+          [
+            "191.00",
+            ""
+          ]
+        ],
+        [
+          "LSX046",
+          "product_name",
+          "Penne Pasta",
+          "PennePasta"
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "61.00",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "43.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "145"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "520"
+        ]
+      ],
+      "file": "dev_paddle_en.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_dev",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 73,
+      "total_fields": 170,
+      "exact_accuracy_pct": 42.94,
+      "per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          12,
+          27
+        ],
+        "mrp": [
+          10,
+          27
+        ],
+        "manufacture_date": [
+          2,
+          28
+        ],
+        "use_by": [
+          18,
+          28
+        ],
+        "batch": [
+          5,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 17,
+        "manufacture_date": 4,
+        "use_by": 7,
+        "batch": 10,
+        "net_quantity": 15
+      },
+      "per_field_false_pass": {
+        "product_name": 4,
+        "manufacture_date": 22,
+        "batch": 17,
+        "use_by": 3
+      },
+      "per_category": {
+        "beverages": [
+          6,
+          18
+        ],
+        "biscuits": [
+          9,
+          17
+        ],
+        "cosmetics": [
+          8,
+          17
+        ],
+        "dairy": [
+          6,
+          16
+        ],
+        "grocery": [
+          16,
+          34
+        ],
+        "household": [
+          5,
+          17
+        ],
+        "imported": [
+          7,
+          16
+        ],
+        "snacks": [
+          14,
+          35
+        ]
+      },
+      "unverified_count": 53,
+      "unverified_rate_pct": 31.18,
+      "false_pass_count": 46,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "125/125",
+      "latency_mean_ms": 5538.7,
+      "latency_median_ms": 4456.0,
+      "latency_p95_ms": 11100.7,
+      "peak_rss_mb": 5004.6,
+      "misses": [
+        [
+          "LSX001",
+          "product_name",
+          "Masala Crisps",
+          "Masala"
+        ],
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX001",
+          "manufacture_date",
+          "2026-01-11",
+          ""
+        ],
+        [
+          "LSX001",
+          "use_by",
+          "2027-01-11",
+          ""
+        ],
+        [
+          "LSX001",
+          "batch",
+          "LX3101",
+          "Lx3101"
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "manufacture_date",
+          "2026-04-14",
+          "2025-04-14"
+        ],
+        [
+          "LSX004",
+          "batch",
+          "LX3140",
+          "Lx3140"
+        ],
+        [
+          "LSX005",
+          "manufacture_date",
+          "2026-05-15",
+          "2025-05-15"
+        ],
+        [
+          "LSX005",
+          "batch",
+          "LX3153",
+          "Lx3153"
+        ],
+        [
+          "LSX008",
+          "product_name",
+          "Banana Chips",
+          "Banana"
+        ],
+        [
+          "LSX008",
+          "manufacture_date",
+          "2026-08-18",
+          "2025-08-18"
+        ],
+        [
+          "LSX008",
+          "batch",
+          "LX3192",
+          "Lx3192"
+        ],
+        [
+          "LSX009",
+          "net_quantity",
+          [
+            "200",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX009",
+          "manufacture_date",
+          "2026-09-19",
+          "2025-09-19"
+        ],
+        [
+          "LSX009",
+          "batch",
+          "LX3205",
+          "Lx3205"
+        ],
+        [
+          "LSX010",
+          "net_quantity",
+          [
+            "125",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "mrp",
+          [
+            "173.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "manufacture_date",
+          "2026-01-20",
+          "2025-01-20"
+        ],
+        [
+          "LSX010",
+          "batch",
+          "LX3218",
+          "Dx3218"
+        ],
+        [
+          "LSX012",
+          "mrp",
+          [
+            "26.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "manufacture_date",
+          "2026-03-22",
+          "2025-03-22"
+        ],
+        [
+          "LSX012",
+          "batch",
+          "LX3244",
+          "Lx3244"
+        ],
+        [
+          "LSX013",
+          "manufacture_date",
+          "2026-04-23",
+          ""
+        ],
+        [
+          "LSX013",
+          "use_by",
+          "2027-04-23",
+          ""
+        ],
+        [
+          "LSX014",
+          "manufacture_date",
+          "2026-05-24",
+          "2025-05-24"
+        ],
+        [
+          "LSX014",
+          "use_by",
+          "2027-05-24",
+          null
+        ],
+        [
+          "LSX016",
+          "net_quantity",
+          [
+            "500",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX016",
+          "mrp",
+          [
+            "94.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX016",
+          "manufacture_date",
+          "2026-07-26",
+          "2025-07-25"
+        ],
+        [
+          "LSX016",
+          "use_by",
+          "2027-07-26",
+          "2027-07-25"
+        ],
+        [
+          "LSX016",
+          "batch",
+          "LX3296",
+          "LX3295"
+        ],
+        [
+          "LSX017",
+          "batch",
+          "LX3309",
+          "Lx3309"
+        ],
+        [
+          "LSX018",
+          "product_name",
+          "Fresh Paneer",
+          "Fresh"
+        ],
+        [
+          "LSX018",
+          "mrp",
+          [
+            "128.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX018",
+          "manufacture_date",
+          "2026-09-11",
+          "2025-09-11"
+        ],
+        [
+          "LSX018",
+          "batch",
+          "LX3322",
+          "Lx3322"
+        ],
+        [
+          "LSX021",
+          "net_quantity",
+          [
+            "500",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX021",
+          "mrp",
+          [
+            "179.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX021",
+          "manufacture_date",
+          "2026-03-14",
+          "2025-03-14"
+        ],
+        [
+          "LSX021",
+          "batch",
+          "LX3361",
+          "Lx3351"
+        ],
+        [
+          "LSX022",
+          "net_quantity",
+          [
+            "300",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          "2025-04-15"
+        ],
+        [
+          "LSX022",
+          "batch",
+          "LX3374",
+          "Lx3374"
+        ],
+        [
+          "LSX025",
+          "net_quantity",
+          [
+            "500",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX025",
+          "manufacture_date",
+          "2026-07-18",
+          "2025-07-18"
+        ],
+        [
+          "LSX025",
+          "batch",
+          "LX3413",
+          "Lx3413"
+        ],
+        [
+          "LSX026",
+          "net_quantity",
+          [
+            "250",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX026",
+          "manufacture_date",
+          "2026-08-19",
+          "2025-08-19"
+        ],
+        [
+          "LSX026",
+          "batch",
+          "LX3426",
+          "Lx3425"
+        ],
+        [
+          "LSX029",
+          "net_quantity",
+          [
+            "500",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "manufacture_date",
+          "2026-02-22",
+          "2025-02-22"
+        ],
+        [
+          "LSX029",
+          "batch",
+          "LX3465",
+          "LX3455"
+        ],
+        [
+          "LSX030",
+          "mrp",
+          [
+            "151.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX030",
+          "manufacture_date",
+          "2026-03-23",
+          "2025-03-23"
+        ],
+        [
+          "LSX030",
+          "batch",
+          "LX3478",
+          "Dx3478"
+        ],
+        [
+          "LSX033",
+          "manufacture_date",
+          "2026-06-26",
+          ""
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "mrp",
+          [
+            "38.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "manufacture_date",
+          "2026-07-27",
+          "2025-07-27"
+        ],
+        [
+          "LSX034",
+          "use_by",
+          "2025-07-27",
+          null
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          "Assam"
+        ],
+        [
+          "LSX035",
+          "manufacture_date",
+          "2026-08-11",
+          ""
+        ],
+        [
+          "LSX035",
+          "use_by",
+          "2027-08-11",
+          ""
+        ],
+        [
+          "LSX037",
+          "net_quantity",
+          [
+            "500",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX037",
+          "mrp",
+          [
+            "89.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX037",
+          "use_by",
+          "2027-01-13",
+          null
+        ],
+        [
+          "LSX037",
+          "batch",
+          "LX3569",
+          "Lx3559"
+        ],
+        [
+          "LSX038",
+          "net_quantity",
+          [
+            "1",
+            "kg"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX038",
+          "mrp",
+          [
+            "106.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX038",
+          "batch",
+          "LX3582",
+          "Lx3582"
+        ],
+        [
+          "LSX039",
+          "manufacture_date",
+          "2026-03-15",
+          "2025-03-15"
+        ],
+        [
+          "LSX039",
+          "batch",
+          "LX3595",
+          "Lx3595"
+        ],
+        [
+          "LSX041",
+          "net_quantity",
+          [
+            "1",
+            "kg"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX041",
+          "manufacture_date",
+          "2026-05-17",
+          "2025-05-17"
+        ],
+        [
+          "LSX041",
+          "batch",
+          "LX3621",
+          "LX3521"
+        ],
+        [
+          "LSX042",
+          "net_quantity",
+          [
+            "500",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "mrp",
+          [
+            "174.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          "2025-05-18"
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          "2027-05-18"
+        ],
+        [
+          "LSX042",
+          "batch",
+          "LX3634",
+          "Lx3534"
+        ],
+        [
+          "LSX043",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX043",
+          "mrp",
+          [
+            "191.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX043",
+          "manufacture_date",
+          "2026-07-19",
+          "2026-07-09"
+        ],
+        [
+          "LSX043",
+          "batch",
+          "LX3647",
+          "LX3547"
+        ],
+        [
+          "LSX046",
+          "net_quantity",
+          [
+            "500",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX046",
+          "manufacture_date",
+          "2026-01-22",
+          "2025-01-22"
+        ],
+        [
+          "LSX046",
+          "batch",
+          "LX3686",
+          "Lx3585"
+        ],
+        [
+          "LSX047",
+          "use_by",
+          "2027-02-23",
+          null
+        ],
+        [
+          "LSX047",
+          "batch",
+          "LX3699",
+          "Lx3599"
+        ],
+        [
+          "LSX050",
+          "manufacture_date",
+          "2026-05-26",
+          "2025-05-25"
+        ],
+        [
+          "LSX050",
+          "use_by",
+          "2027-05-26",
+          "2027-05-25"
+        ],
+        [
+          "LSX050",
+          "batch",
+          "LX3738",
+          "Lxe738"
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          ""
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "145"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          ""
+        ]
+      ],
+      "file": "dev_paddle_dev.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "exact_fields": 151,
+      "total_fields": 170,
+      "exact_accuracy_pct": 88.82,
+      "per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "net_quantity": 4,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          12,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          29,
+          35
+        ]
+      },
+      "unverified_count": 27,
+      "unverified_rate_pct": 15.88,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "151/151",
+      "latency_mean_ms": 5021.8,
+      "latency_median_ms": 4861.3,
+      "latency_p95_ms": 6922.1,
+      "peak_rss_mb": 1530.7,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          null
+        ],
+        [
+          "LSX004",
+          "net_quantity",
+          [
+            "250",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          null
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          "2027-03-02"
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          null
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          null
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "43.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "145"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "157.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "520"
+        ]
+      ],
+      "file": "dev_hybrid_v2.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          7,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          11,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 7,
+      "unverified_rate_pct": 11.86,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "latency_mean_ms": 5449.8,
+      "latency_median_ms": 5163.4,
+      "latency_p95_ms": 6613.3,
+      "peak_rss_mb": 35.0,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          null
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "api_calibration.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 52,
+      "total_fields": 59,
+      "exact_accuracy_pct": 88.14,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          9,
+          10
+        ],
+        "mrp": [
+          5,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "net_quantity": 3,
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 4,
+        "batch": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          4,
+          6
+        ],
+        "cosmetics": [
+          4,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          10,
+          12
+        ]
+      },
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "52/52",
+      "latency_mean_ms": 2222.5,
+      "latency_median_ms": 2247.8,
+      "latency_p95_ms": 2713.5,
+      "peak_rss_mb": 34.6,
+      "misses": [
+        [
+          "LSX002",
+          "net_quantity",
+          [
+            "80",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          null
+        ],
+        [
+          "LSX015",
+          "mrp",
+          [
+            "77.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX031",
+          "mrp",
+          [
+            "168.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "cal_tesseract_baseline.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_improved",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          7,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          11,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 7,
+      "unverified_rate_pct": 11.86,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "latency_mean_ms": 4571.1,
+      "latency_median_ms": 4595.7,
+      "latency_p95_ms": 5294.1,
+      "peak_rss_mb": 53.2,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          null
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "cal_tesseract_improved.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_en",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 52,
+      "total_fields": 59,
+      "exact_accuracy_pct": 88.14,
+      "per_field": {
+        "product_name": [
+          7,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          5,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          10,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 4,
+        "net_quantity": 1,
+        "product_name": 1
+      },
+      "per_field_false_pass": {
+        "product_name": 2
+      },
+      "per_category": {
+        "beverages": [
+          5,
+          6
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          9,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          10,
+          12
+        ]
+      },
+      "unverified_count": 6,
+      "unverified_rate_pct": 10.17,
+      "false_pass_count": 2,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "latency_mean_ms": 7229.5,
+      "latency_median_ms": 5016.1,
+      "latency_p95_ms": 14852.9,
+      "peak_rss_mb": 4082.5,
+      "misses": [
+        [
+          "LSX006",
+          "product_name",
+          "Roasted Makhana",
+          "RoastedMakhana"
+        ],
+        [
+          "LSX006",
+          "mrp",
+          [
+            "105.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "145.00",
+            ""
+          ]
+        ],
+        [
+          "LSX031",
+          "product_name",
+          "Turmeric Powder",
+          ""
+        ],
+        [
+          "LSX031",
+          "mrp",
+          [
+            "168.00",
+            "INR"
+          ],
+          [
+            "168.00",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "140.00",
+            ""
+          ]
+        ],
+        [
+          "LSX048",
+          "product_name",
+          "Green Tea",
+          "Green"
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "cal_paddle_en.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_dev",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 24,
+      "total_fields": 59,
+      "exact_accuracy_pct": 40.68,
+      "per_field": {
+        "product_name": [
+          8,
+          10
+        ],
+        "net_quantity": [
+          5,
+          10
+        ],
+        "mrp": [
+          3,
+          9
+        ],
+        "manufacture_date": [
+          0,
+          10
+        ],
+        "use_by": [
+          6,
+          10
+        ],
+        "batch": [
+          2,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 6,
+        "net_quantity": 5,
+        "manufacture_date": 2,
+        "use_by": 1,
+        "batch": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {
+        "manufacture_date": 8,
+        "batch": 6,
+        "use_by": 3,
+        "product_name": 1
+      },
+      "per_category": {
+        "beverages": [
+          2,
+          6
+        ],
+        "biscuits": [
+          3,
+          6
+        ],
+        "cosmetics": [
+          2,
+          5
+        ],
+        "dairy": [
+          2,
+          6
+        ],
+        "grocery": [
+          4,
+          12
+        ],
+        "household": [
+          3,
+          6
+        ],
+        "imported": [
+          1,
+          6
+        ],
+        "snacks": [
+          6,
+          12
+        ]
+      },
+      "unverified_count": 18,
+      "unverified_rate_pct": 30.51,
+      "false_pass_count": 18,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "43/43",
+      "latency_mean_ms": 6958.3,
+      "latency_median_ms": 4963.0,
+      "latency_p95_ms": 11675.7,
+      "peak_rss_mb": 4032.5,
+      "misses": [
+        [
+          "LSX002",
+          "manufacture_date",
+          "2026-02-12",
+          "2025-02-12"
+        ],
+        [
+          "LSX002",
+          "batch",
+          "LX3114",
+          "Lx3114"
+        ],
+        [
+          "LSX006",
+          "mrp",
+          [
+            "105.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX006",
+          "manufacture_date",
+          "2026-06-16",
+          "2025-05-15"
+        ],
+        [
+          "LSX006",
+          "use_by",
+          "2027-06-16",
+          "2027-05-15"
+        ],
+        [
+          "LSX006",
+          "batch",
+          "LX3166",
+          "LX3155"
+        ],
+        [
+          "LSX015",
+          "mrp",
+          [
+            "77.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX015",
+          "manufacture_date",
+          "2026-06-25",
+          "2025-05-25"
+        ],
+        [
+          "LSX015",
+          "use_by",
+          "2027-06-25",
+          "2027-05-25"
+        ],
+        [
+          "LSX019",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX019",
+          "manufacture_date",
+          "2026-01-12",
+          ""
+        ],
+        [
+          "LSX019",
+          "batch",
+          "LX3335",
+          "Lx3335"
+        ],
+        [
+          "LSX023",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX023",
+          "manufacture_date",
+          "2026-05-16",
+          ""
+        ],
+        [
+          "LSX023",
+          "use_by",
+          "2027-05-16",
+          ""
+        ],
+        [
+          "LSX027",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX027",
+          "manufacture_date",
+          "2026-09-20",
+          "2025-09-20"
+        ],
+        [
+          "LSX027",
+          "batch",
+          "LX3439",
+          "Lx3439"
+        ],
+        [
+          "LSX031",
+          "product_name",
+          "Turmeric Powder",
+          null
+        ],
+        [
+          "LSX031",
+          "mrp",
+          [
+            "168.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX031",
+          "manufacture_date",
+          "2026-04-24",
+          "2025-04-24"
+        ],
+        [
+          "LSX031",
+          "batch",
+          "LX3491",
+          "Lx3491"
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "manufacture_date",
+          "2026-04-16",
+          "2025-04-15"
+        ],
+        [
+          "LSX040",
+          "use_by",
+          "2027-04-16",
+          "2027-04-15"
+        ],
+        [
+          "LSX040",
+          "batch",
+          "LX3608",
+          ""
+        ],
+        [
+          "LSX044",
+          "net_quantity",
+          [
+            "0",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX044",
+          "manufacture_date",
+          "2026-08-20",
+          "2025-08-20"
+        ],
+        [
+          "LSX044",
+          "batch",
+          "LX3660",
+          "LX3550"
+        ],
+        [
+          "LSX048",
+          "product_name",
+          "Green Tea",
+          "Green"
+        ],
+        [
+          "LSX048",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX048",
+          "mrp",
+          [
+            "95.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX048",
+          "manufacture_date",
+          "2026-03-24",
+          "2025-03-24"
+        ],
+        [
+          "LSX048",
+          "batch",
+          "LX3712",
+          "Lx3712"
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "cal_paddle_dev.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          7,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          11,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 6,
+      "unverified_rate_pct": 10.17,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "latency_mean_ms": 4936.3,
+      "latency_median_ms": 4554.0,
+      "latency_p95_ms": 9006.4,
+      "peak_rss_mb": 756.6,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          null
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "file": "cal_hybrid.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 51,
+      "total_fields": 59,
+      "exact_accuracy_pct": 86.44,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          8,
+          9
+        ],
+        "mrp": [
+          7,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 3,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "net_quantity": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          4,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "52/52",
+      "latency_mean_ms": 5485.7,
+      "latency_median_ms": 5267.0,
+      "latency_p95_ms": 6509.4,
+      "peak_rss_mb": 34.8,
+      "misses": [
+        [
+          "LSX003",
+          "batch",
+          "LX3127",
+          ""
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          null
+        ],
+        [
+          "LSX049",
+          "net_quantity",
+          [
+            "250",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "api_test.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 47,
+      "total_fields": 59,
+      "exact_accuracy_pct": 79.66,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          6,
+          9
+        ],
+        "mrp": [
+          5,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "net_quantity": 5,
+        "batch": 1,
+        "mrp": 5,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          4,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          9,
+          12
+        ],
+        "household": [
+          3,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          9,
+          12
+        ]
+      },
+      "unverified_count": 14,
+      "unverified_rate_pct": 23.73,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "47/47",
+      "latency_mean_ms": 2088.5,
+      "latency_median_ms": 2025.4,
+      "latency_p95_ms": 2577.3,
+      "peak_rss_mb": 35.9,
+      "misses": [
+        [
+          "LSX003",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX003",
+          "batch",
+          "LX3127",
+          ""
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX024",
+          "mrp",
+          [
+            "49.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX036",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          null
+        ],
+        [
+          "LSX045",
+          "mrp",
+          [
+            "44.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ],
+        [
+          "LSX049",
+          "net_quantity",
+          [
+            "250",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            null,
+            null
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "test_tesseract_baseline.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_improved",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 51,
+      "total_fields": 59,
+      "exact_accuracy_pct": 86.44,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          8,
+          9
+        ],
+        "mrp": [
+          7,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 3,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "net_quantity": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          4,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "52/52",
+      "latency_mean_ms": 4914.8,
+      "latency_median_ms": 4919.5,
+      "latency_p95_ms": 5832.7,
+      "peak_rss_mb": 49.7,
+      "misses": [
+        [
+          "LSX003",
+          "batch",
+          "LX3127",
+          ""
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          null
+        ],
+        [
+          "LSX049",
+          "net_quantity",
+          [
+            "250",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "test_tesseract_improved.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_en",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 53,
+      "total_fields": 59,
+      "exact_accuracy_pct": 89.83,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          9,
+          9
+        ],
+        "mrp": [
+          6,
+          10
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "mrp": 4
+      },
+      "per_field_false_pass": {
+        "product_name": 1
+      },
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          12,
+          12
+        ],
+        "household": [
+          4,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          10,
+          12
+        ]
+      },
+      "unverified_count": 5,
+      "unverified_rate_pct": 8.47,
+      "false_pass_count": 1,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "57/57",
+      "latency_mean_ms": 7271.2,
+      "latency_median_ms": 4635.6,
+      "latency_p95_ms": 12836.7,
+      "peak_rss_mb": 4400.7,
+      "misses": [
+        [
+          "LSX003",
+          "use_by",
+          "2027-03-13",
+          null
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "122.00",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "117.00",
+            ""
+          ]
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          "Dish"
+        ],
+        [
+          "LSX045",
+          "mrp",
+          [
+            "44.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "112.50",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "test_paddle_en.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "paddle_dev",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 26,
+      "total_fields": 59,
+      "exact_accuracy_pct": 44.07,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          4,
+          9
+        ],
+        "mrp": [
+          3,
+          10
+        ],
+        "manufacture_date": [
+          0,
+          10
+        ],
+        "use_by": [
+          7,
+          10
+        ],
+        "batch": [
+          3,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "net_quantity": 4,
+        "manufacture_date": 2,
+        "use_by": 3,
+        "batch": 3,
+        "mrp": 6
+      },
+      "per_field_false_pass": {
+        "manufacture_date": 8,
+        "batch": 5,
+        "mrp": 1,
+        "net_quantity": 1,
+        "product_name": 1
+      },
+      "per_category": {
+        "beverages": [
+          1,
+          5
+        ],
+        "biscuits": [
+          4,
+          6
+        ],
+        "cosmetics": [
+          2,
+          6
+        ],
+        "dairy": [
+          2,
+          6
+        ],
+        "grocery": [
+          6,
+          12
+        ],
+        "household": [
+          2,
+          6
+        ],
+        "imported": [
+          4,
+          6
+        ],
+        "snacks": [
+          4,
+          12
+        ]
+      },
+      "unverified_count": 18,
+      "unverified_rate_pct": 30.51,
+      "false_pass_count": 16,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "44/44",
+      "latency_mean_ms": 6602.9,
+      "latency_median_ms": 4550.2,
+      "latency_p95_ms": 12397.5,
+      "peak_rss_mb": 4314.8,
+      "misses": [
+        [
+          "LSX003",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX003",
+          "manufacture_date",
+          "2026-03-13",
+          ""
+        ],
+        [
+          "LSX003",
+          "use_by",
+          "2027-03-13",
+          ""
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX007",
+          "manufacture_date",
+          "2026-07-17",
+          "2025-07-17"
+        ],
+        [
+          "LSX007",
+          "use_by",
+          "2027-07-17",
+          null
+        ],
+        [
+          "LSX007",
+          "batch",
+          "LX3179",
+          "Lx3179"
+        ],
+        [
+          "LSX011",
+          "mrp",
+          [
+            "190.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX011",
+          "manufacture_date",
+          "2026-02-21",
+          "2025-02-21"
+        ],
+        [
+          "LSX020",
+          "net_quantity",
+          [
+            "0",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX020",
+          "mrp",
+          [
+            "162.00",
+            "INR"
+          ],
+          [
+            "152.00",
+            "INR"
+          ]
+        ],
+        [
+          "LSX020",
+          "manufacture_date",
+          "2026-02-13",
+          "2025-02-13"
+        ],
+        [
+          "LSX020",
+          "batch",
+          "LX3348",
+          "x2348"
+        ],
+        [
+          "LSX024",
+          "mrp",
+          [
+            "49.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX024",
+          "manufacture_date",
+          "2026-06-17",
+          ""
+        ],
+        [
+          "LSX024",
+          "use_by",
+          "2027-06-17",
+          null
+        ],
+        [
+          "LSX024",
+          "batch",
+          "LX3400",
+          "Lx3400"
+        ],
+        [
+          "LSX028",
+          "net_quantity",
+          [
+            "150",
+            "mL"
+          ],
+          [
+            "150",
+            "m"
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "manufacture_date",
+          "2026-01-21",
+          "2025-01-21"
+        ],
+        [
+          "LSX028",
+          "batch",
+          "LX3452",
+          "Lx3452"
+        ],
+        [
+          "LSX032",
+          "net_quantity",
+          [
+            "1",
+            "kg"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          "2025-05-25"
+        ],
+        [
+          "LSX032",
+          "batch",
+          "LX3504",
+          "Lx3504"
+        ],
+        [
+          "LSX036",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX036",
+          "manufacture_date",
+          "2026-09-12",
+          "2025-09-12"
+        ],
+        [
+          "LSX036",
+          "batch",
+          "LX3556",
+          "Lx3556"
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          "Dish"
+        ],
+        [
+          "LSX045",
+          "mrp",
+          [
+            "44.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX045",
+          "manufacture_date",
+          "2026-09-21",
+          "2025-09-21"
+        ],
+        [
+          "LSX045",
+          "batch",
+          "LX3673",
+          "LX3573"
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "manufacture_date",
+          "2026-04-25",
+          "2025-04-25"
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "test_paddle_dev.json"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "exact_fields": 50,
+      "total_fields": 59,
+      "exact_accuracy_pct": 84.75,
+      "per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          7,
+          9
+        ],
+        "mrp": [
+          7,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 3,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "net_quantity": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          9,
+          12
+        ],
+        "household": [
+          4,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "51/51",
+      "latency_mean_ms": 5439.0,
+      "latency_median_ms": 4795.6,
+      "latency_p95_ms": 9893.3,
+      "peak_rss_mb": 1348.9,
+      "misses": [
+        [
+          "LSX003",
+          "batch",
+          "LX3127",
+          ""
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX036",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          null
+        ],
+        [
+          "LSX049",
+          "net_quantity",
+          [
+            "250",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "file": "test_hybrid.json"
+    }
+  ]
+}
