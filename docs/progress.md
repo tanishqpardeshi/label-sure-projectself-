@@ -58,8 +58,19 @@ Only required when running the full **Python/FastAPI + Docker Compose** stack or
 - **Production auth & origin**: `APP_ORIGIN`, `COOKIE_SECURE=true`, `SESSION_SECRET` (≥32 chars), `LABELSURE_DEMO=0`, and optional `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`.
 - **Domain / external integrations (feature gates remain off)**: Qualified legal rule pack (`ENABLE_LEGAL_PACKS`), authorized product/barcode catalogue (`ENABLE_PRODUCT_LOOKUP`), marketplace partner API (`ENABLE_MARKETPLACE`), approved nutrition scoring rubric (`ENABLE_NUTRITION_SCORE`), calibrated weighing hardware (`ENABLE_SCALE`), live complaint routing (`COMPLAINT_ROUTES`, `COMPLAINT_ESCALATIONS`).
 
+### Turn 3 — Phase 2 Stabilization, OCR Honesty, Config & Docker
+- **`server/ocr.ts` & `server.ts`**:
+  - Fixed `canUsePythonVision()` to probe `PIL` + `tesseract` binary (or `paddleocr` when `OCR_ENGINE=paddle`) instead of unused `pytesseract`.
+  - **Removed silent `sample-fixture-ocr` fallback from normal upload workflows**; sample recognition now runs only on explicit `POST /api/sample` when `LABELSURE_DEMO=1` and emits a visible report notice.
+  - Hardened fallback `prepareImage()` validation (PNG/JPEG trailers, extension match, rotation `0/90/180/270`, dimension swap metadata, crop bounds).
+  - Upgraded `/health` and `/api/readiness` to report non-sensitive honest service availability (`backend`, `database`, `object_storage`, `ocr_engine`, `rule_engine`, `pdf_generation`, `worker`).
+- **`backend/config.py`** (new): Centralized settings loader + fail-closed production validator supporting `APP_ENV`, `ALLOWED_ORIGINS`, `MINIO_SECURE`, `OCR_LANGUAGES`, `MAX_UPLOAD_MB`, `MAX_IMAGES_PER_ANALYSIS`, and optional `GEMINI_API_KEY` (unused by local OCR/rules/PDF).
+- **`backend/vision.py` & `backend/storage.py` & `backend/main.py` & `backend/core.py`**: Added `OCR_LANGUAGES` handling for both Tesseract and PaddleOCR, `engine_status()`, `MINIO_SECURE` alias, `storage.status()`, `storage.presigned_get()`, `ALLOWED_ORIGINS` guard, and multi-service `/health`.
+- **`backend/engine_candidates.py` & `tests/test_engine_candidates.py`** (new): Strictly inactive `R-01`–`R-13` definitions and deterministic `R-04` USP math/rounding/`UNVERIFIED` test fixtures (4/4 passing).
+- **`requirements-paddle.txt`, `Dockerfile`, `compose.yaml`, `.env.example`**: Added opt-in `INSTALL_PADDLE=0` build arg and updated `compose.yaml` to launch `web`, `worker`, `db` (Postgres 16), and `objects` (MinIO with healthcheck) directly via `docker compose up --build`.
+- **Docs added/updated**: `IMPLEMENTATION_AUDIT.md`, `LOCAL_SETUP.md`, `TEST_RESULTS.md`, `REMAINING_BLOCKERS.md`, `DEPLOYMENT_READINESS.md`, updated `feature-matrix.md` (Phase 2 status enum), `environment.md`, `HANDOFF.md`, `FEATURE_TRACKER.md`.
+
 ## Exact Next Unfinished Task
 
-1. Run full Python/Tesseract + PostgreSQL + MinIO end-to-end acceptance tests (`python tests/smoke.py` and `tests/service_profile.py`) in an environment with Python imaging deps, PostgreSQL, and MinIO available.
-2. Complete qualified legal review of the 45 provisions in `docs/LEGAL_REVIEW.csv` (including `R-04` USP rule) before publishing any non-demo rule pack.
-3. Benchmark multilingual OCR (`eng` + `hin`, optional PaddleOCR) and calibrate confidence thresholds (TBD-02 / TBD-04) on a consented real-world label corpus.
+1. Run `docker compose up --build` in a Docker-enabled environment (Windows Docker Desktop / Linux / macOS) with `.env` configured from `.env.example`, then run `python -m pytest -q`, `python tests/smoke.py`, and `tests/node/ocr.test.ts` + `tests/node/http.test.ts` against real Tesseract (and optional PaddleOCR with `PADDLE_MODEL_DIR`), PostgreSQL 16, and MinIO.
+2. Complete qualified legal review of all 45 rows in `docs/LEGAL_REVIEW.csv` (including `R-04` USP) before activating any non-demo rule pack.

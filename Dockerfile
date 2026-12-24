@@ -6,15 +6,17 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM python:3.12-slim-bookworm
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 LABELSURE_DATA=/data
+ARG INSTALL_PADDLE=0
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 LABELSURE_DATA=/data OCR_ENGINE=tesseract OCR_LANGUAGES=eng+hin
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tesseract-ocr fonts-noto-core libstdc++6 ca-certificates \
+    tesseract-ocr fonts-noto-core libstdc++6 libgomp1 libglib2.0-0 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home labelsure \
     && install -d -o labelsure -g labelsure -m 0700 /data
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-paddle.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && if [ "$INSTALL_PADDLE" = "1" ]; then pip install --no-cache-dir -r requirements-paddle.txt; fi
 RUN --mount=type=bind,target=/source --mount=type=bind,from=ui,source=/app/frontend/dist,target=/built \
     cp -R /source/backend /source/migrations /source/samples /source/alembic.ini . \
     && mkdir -p frontend/dist && cp -R /built/. frontend/dist/ \

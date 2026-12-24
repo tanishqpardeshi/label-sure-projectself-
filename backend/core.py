@@ -27,7 +27,7 @@ DEMO = os.getenv("LABELSURE_DEMO") == "1"
 SECURE = os.getenv("COOKIE_SECURE", "true" if not DEMO else "false") == "true"
 ROLES = ("manufacturer", "inspector", "maintainer", "consumer")
 NAMES = ("Aarav Mehta", "Mira Rao", "Dev Shah", "Asha Nair")
-MAX_IMAGES = int(os.getenv("MAX_IMAGES", "6"))
+MAX_IMAGES = int(os.getenv("MAX_IMAGES_PER_ANALYSIS") or os.getenv("MAX_IMAGES", "6"))
 
 
 def connect(url):

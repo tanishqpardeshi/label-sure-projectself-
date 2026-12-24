@@ -22,17 +22,19 @@ Sanitized placeholders live in `/.env.example`.
 
 | Variable | Service | Required | Purpose | Config Location | Restart Required |
 |---|---|---|---|---|---|
-| `APP_ORIGIN` | Python API, Node host | Required in prod | Exact public origin URL (e.g. `https://labelsure.example`) without trailing slash for CORS/origin checks | Server env / `.env` | Restart API / Node host |
+| `APP_ENV` | Python API (`backend/config.py`) | Optional | `development` or `production` (fails closed in prod for missing security settings) | Server env / `.env` | Restart API & worker |
+| `APP_ORIGIN` / `ALLOWED_ORIGINS` | Python API, Node host | Required in prod | Exact public origin URL(s) (comma-separated in `ALLOWED_ORIGINS`), HTTPS required in prod | Server env / `.env` | Restart API / Node host |
 | `COOKIE_SECURE` | Python API, Node host | Required in prod | Set `true` over HTTPS (`false` only for local HTTP dev) | Server env / `.env` | Restart API / Node host |
-| `SESSION_SECRET` | Python API, Node host | Required in prod | Secret for signing sessions (≥32 random characters in Node prod) | Server secret store / `.env` | Restart API / Node host |
+| `SESSION_SECRET` | Python API, Node host | Required in prod | Secret for signing sessions (≥32 random characters in prod) | Server secret store / `.env` | Restart API / Node host |
 | `SESSION_TTL_SECONDS` | Node host | Optional | Session lifetime in seconds (`1`–`86400`) | Server env / `.env` | Restart Node host |
 | `LABELSURE_DEMO` | Python API, Node host | Optional | Enables synthetic demo identities (`1` only in isolated non-production demos; `0` in prod) | Server env / `.env` | Restart API / Node host |
-| `MAX_IMAGES` | Python API, Node host | Optional | Max uploaded images per analysis (default `6`) | Server env / `.env` | Restart API / Node host |
-| `MAX_IMAGE_BYTES` | Python API, Node host | Optional | Max upload bytes per image (default `10 MiB`) | Server env / `.env` | Restart API / Node host |
+| `MAX_IMAGES` / `MAX_IMAGES_PER_ANALYSIS` | Python API, Node host | Optional | Max uploaded images per analysis (default `6`) | Server env / `.env` | Restart API / Node host |
+| `MAX_IMAGE_BYTES` / `MAX_UPLOAD_MB` | Python API, Node host | Optional | Max upload bytes or MiB per image (default `10 MiB`) | Server env / `.env` | Restart API / Node host |
 | `MAX_PIXELS` | Python API, Node host | Optional | Max decoded pixels per image (decompression-bomb guard) | Server env / `.env` | Restart API / Node host |
 | `REGION_MIN_COUNT` | Python API, Node host | Optional | Minimum analysis count required before displaying regional aggregate cells | Server env / `.env` | Restart API / Node host |
 | `COMPLAINT_ROUTES` | Python API, Node host | Optional | JSON map of complaint category/region to assigned routing desk | Server env / `.env` | Restart API / Node host |
 | `COMPLAINT_ESCALATIONS` | Python API, Node host | Optional | JSON configuration for complaint escalation paths | Server env / `.env` | Restart API / Node host |
+| `GEMINI_API_KEY` | Optional only | Optional | Unused by local OCR, rules, PDF, auth, or history. Leave blank unless an explicit Gemini integration is added later. | Server secret store only | Restart if added |
 
 ## Python / FastAPI Backend & Docker Compose
 
@@ -44,13 +46,16 @@ Sanitized placeholders live in `/.env.example`.
 | `POSTGRES_PASSWORD` | Docker Compose `postgres` | Required in Compose | Bootstrap password for PostgreSQL container | Secret store / `.env` | Recreate `postgres` container |
 | `MINIO_ENDPOINT` | Python API, worker | Required for MinIO | MinIO/S3 endpoint host or URL | Container / `.env` | Restart API & worker |
 | `MINIO_BUCKET` | Python API, worker | Required for MinIO | Private object-storage bucket name for evidence/exports | Container / `.env` | Restart API & worker |
-| `MINIO_TLS` | Python API, worker | Optional | Enable HTTPS/TLS to MinIO (`true`/`false`) | Container / `.env` | Restart API & worker |
+| `MINIO_TLS` / `MINIO_SECURE` | Python API, worker | Optional | Enable HTTPS/TLS to MinIO (`true`/`false`; `MINIO_SECURE` takes precedence over `MINIO_TLS`) | Container / `.env` | Restart API & worker |
 | `MINIO_ACCESS_KEY` | Python API, worker | Required for MinIO | Object-storage access key | Secret store / `.env` | Restart API & worker |
 | `MINIO_SECRET_KEY` | Python API, worker | Required for MinIO | Object-storage secret key | Secret store / `.env` | Restart API & worker |
 | `MINIO_ROOT_USER` | Docker Compose `minio` | Required in Compose | MinIO root admin username | Secret store / `.env` | Recreate `minio` container |
 | `MINIO_ROOT_PASSWORD` | Docker Compose `minio` | Required in Compose | MinIO root admin password | Secret store / `.env` | Recreate `minio` container |
-| `OCR_ENGINE` | Python worker | Optional | Selects OCR adapter (`tesseract` default; `paddle` requires PaddleOCR models) | Container / `.env` | Restart worker |
-| `PADDLE_MODEL_DIR` | Python worker | Optional | Directory containing pre-staged PaddleOCR model files | Container / `.env` | Restart worker |
+| `OCR_ENGINE` | Python worker, Node probe | Optional | Selects OCR adapter (`tesseract` default; `paddle` requires `INSTALL_PADDLE=1` + `PADDLE_MODEL_DIR`) | Container / `.env` | Restart worker |
+| `OCR_LANGUAGES` | Python worker | Optional | Configured OCR languages (default `eng+hin`; supports comma or `+` separator) | Container / `.env` | Restart worker |
+| `OCR_PADDLE_LANG` | Python worker | Optional | Explicit PaddleOCR model language override (`en`, `devanagari`, etc.) | Container / `.env` | Restart worker |
+| `INSTALL_PADDLE` | Docker build arg | Optional | Set `1` to install `requirements-paddle.txt` during `docker compose build` (default `0`) | `.env` / Compose build | Rebuild image |
+| `PADDLE_MODEL_DIR` | Python worker | Optional | Directory containing pre-staged PaddleOCR `det`/`rec`/`cls` model files | Container / `.env` | Restart worker |
 | `NOTO_FONT_DIR` | Python API / PDF | Optional | Path to Noto fonts for Devanagari/multilingual PDF rendering | Container / `.env` | Restart API |
 | `OMP_THREAD_LIMIT` | Python worker / Tesseract | Optional | Caps OpenMP threads per OCR subprocess | Container / `.env` | Restart worker |
 | `OIDC_ISSUER` | Python API | Optional | Enterprise OIDC issuer discovery URL | Server env / `.env` | Restart API |

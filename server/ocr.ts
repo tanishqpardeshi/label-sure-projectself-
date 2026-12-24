@@ -15,8 +15,12 @@ let sampleHashesReady = false
 function canUsePythonVision(): boolean {
   if (process.env.LABELSURE_PYTHON) return true
   if (pythonVisionAvailable !== null) return pythonVisionAvailable
+  const engine = (process.env.OCR_ENGINE || 'tesseract').trim().toLowerCase()
+  const probeScript = engine === 'paddle'
+    ? 'import PIL, numpy, paddleocr'
+    : 'import PIL, subprocess; subprocess.check_output(["tesseract","--version"], timeout=5)'
   try {
-    const probe = spawnSync(python(), ['-c', 'import PIL, pytesseract; pytesseract.get_tesseract_version()'], {
+    const probe = spawnSync(python(), ['-c', probeScript], {
       cwd: root,
       timeout: 5000,
       stdio: 'ignore',
@@ -26,6 +30,26 @@ function canUsePythonVision(): boolean {
     pythonVisionAvailable = false
   }
   return pythonVisionAvailable
+}
+
+export function ocrServiceStatus(): { available: boolean; engine: string; detail: string } {
+  const configured = (process.env.OCR_ENGINE || 'tesseract').trim().toLowerCase()
+  if (canUsePythonVision()) {
+    return {
+      available: true,
+      engine: configured,
+      detail: `Shared Python vision adapter (${configured}) available.`,
+    }
+  }
+  return {
+    available: false,
+    engine: 'unavailable',
+    detail: 'Python imaging/OCR dependencies (Pillow + Tesseract or PaddleOCR) are unavailable in this runtime. Normal uploads cannot run OCR here.',
+  }
+}
+
+export function pdfServiceStatus(): string {
+  return canUsePythonVision() ? 'reportlab' : 'node-fallback'
 }
 
 function ensureSampleHashes() {
@@ -57,6 +81,41 @@ function imageDimensions(data: Buffer): { width: number; height: number } {
     }
   }
   return { width: 0, height: 0 }
+}
+
+const PNG_TRAILER = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82])
+const JPEG_TRAILER = Buffer.from([0xff, 0xd9])
+
+function validateFallbackImage(data: Buffer, filename: string, rotation: number, crop: number[] | null) {
+  const check = isValidImage(data)
+  if (!check.ok) throw new Error('Unreadable or damaged image. Export a fresh JPEG or PNG and retry.')
+  const ext = path.extname(filename).toLowerCase()
+  const expectedMedia = ext === '.png' ? 'image/png' : (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg' : ''
+  if (!expectedMedia) throw new Error('Choose a JPEG or PNG image with a .jpg, .jpeg or .png extension.')
+  if (check.mediaType !== expectedMedia) throw new Error('File content does not match its extension. Export it as JPEG or PNG.')
+  const trailer = check.mediaType === 'image/png' ? PNG_TRAILER : JPEG_TRAILER
+  if (data.length < trailer.length || !data.subarray(data.length - trailer.length).equals(trailer)) {
+    throw new Error('Unreadable or damaged image. Export a fresh JPEG or PNG and retry.')
+  }
+  if (![0, 90, 180, 270].includes(rotation)) {
+    throw new Error('Use a clockwise rotation of 0, 90, 180 or 270 degrees.')
+  }
+  const dims = imageDimensions(data)
+  if (dims.width <= 0 || dims.height <= 0) {
+    throw new Error('Unreadable or damaged image. Export a fresh JPEG or PNG and retry.')
+  }
+  const width = (rotation === 90 || rotation === 270) ? dims.height : dims.width
+  const height = (rotation === 90 || rotation === 270) ? dims.width : dims.height
+  if (crop !== null) {
+    if (!Array.isArray(crop) || crop.length !== 4 || crop.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 1)) {
+      throw new Error('Select a rectangular crop within the image, or clear the crop.')
+    }
+    const [x, y, w, h] = crop
+    if (x + w > 1.0000001 || y + h > 1.0000001 || Math.min(w * width, h * height) < 1) {
+      throw new Error('Select a larger crop within the image, or clear the crop.')
+    }
+  }
+  return { width, height, originalWidth: dims.width, originalHeight: dims.height }
 }
 
 function pdfText(raw: unknown): string {
@@ -223,30 +282,25 @@ function renderPureNodePdf(snapshot: Record<string, unknown>): Buffer {
 
 function decode(stdout: string, success: boolean): Record<string, unknown> {
   let result: Record<string, unknown>
-  try { result = JSON.parse(stdout) } catch { throw new Error('Image processing unavailable. Check Python dependencies and Tesseract, then retry.') }
+  try { result = JSON.parse(stdout) } catch { throw new Error('Image processing unavailable. Check Python dependencies and Tesseract/PaddleOCR, then retry.') }
   if (!success || result.error) throw new Error(String(result.error || 'Image processing failed. Retry with a clearer image.'))
   return result
 }
 
 export function prepareImage(data: Buffer, filename: string, rotation: number, crop: number[] | null) {
   if (!canUsePythonVision()) {
-    const check = isValidImage(data)
-    if (!check.ok) throw new Error(check.error)
-    if (crop !== null && (!Array.isArray(crop) || crop.length !== 4 || crop.some((n) => typeof n !== 'number' || !Number.isFinite(n)))) {
-      throw new Error('Select a rectangular crop or clear the crop.')
-    }
-    const dims = imageDimensions(data)
+    const dims = validateFallbackImage(data, filename, rotation, crop)
     return {
       display: data,
       metadata: {
         filename,
         width: dims.width,
         height: dims.height,
-        original_width: dims.width,
-        original_height: dims.height,
+        original_width: dims.originalWidth,
+        original_height: dims.originalHeight,
         rotation,
         crop,
-        engine: 'node-fallback',
+        engine: 'node-validation-only',
       },
     }
   }
@@ -258,16 +312,31 @@ export function prepareImage(data: Buffer, filename: string, rotation: number, c
   return { display: Buffer.from(String(result.display), 'base64'), metadata: result.metadata as Record<string, unknown> }
 }
 
-export function recognizeImage(data: Buffer, imageId: string, metadata: Record<string, unknown>): Promise<OcrResult> {
+export interface RecognizeOptions {
+  /** Only true for explicit demo sample action (POST /api/sample when LABELSURE_DEMO=1). Never true for real uploads. */
+  allowSampleFallback?: boolean
+}
+
+export function recognizeImage(
+  data: Buffer,
+  imageId: string,
+  metadata: Record<string, unknown>,
+  options: RecognizeOptions = {},
+): Promise<OcrResult> {
   if (!canUsePythonVision()) {
-    ensureSampleHashes()
-    return Promise.resolve(recognize(data, imageId))
+    if (options.allowSampleFallback && process.env.LABELSURE_DEMO === '1') {
+      ensureSampleHashes()
+      return Promise.resolve(recognize(data, imageId))
+    }
+    return Promise.reject(
+      new Error('OCR unavailable in this preview runtime. Install Python Pillow and Tesseract or PaddleOCR, or use the labelled Demo sample action.'),
+    )
   }
   return new Promise((resolve, reject) => {
     const child = spawn(python(), args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] })
     let output = '', bytes = 0
     const timeout = setTimeout(() => child.kill('SIGKILL'), 45000)
-    child.on('error', () => reject(new Error('OCR unavailable. Check Python dependencies and Tesseract, then retry.')))
+    child.on('error', () => reject(new Error('OCR unavailable. Check Python dependencies and Tesseract/PaddleOCR, then retry.')))
     child.stdin.on('error', () => { /* exit handler reports failure */ })
     child.stderr.resume() // Never expose subprocess internals or private OCR text in logs.
     child.stdout.on('data', chunk => {

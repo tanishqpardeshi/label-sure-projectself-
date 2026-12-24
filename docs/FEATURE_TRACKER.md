@@ -1,6 +1,6 @@
 # Verification index
 
-For `LS-DEV-001` v1.0 traceability (`LS-01`–`LS-63`, `R-01`–`R-13`), see [feature-matrix.md](feature-matrix.md), [progress.md](progress.md), and [labelsure-reference.md](labelsure-reference.md).
+For Phase 2 status and `LS-DEV-001` v1.0 traceability (`LS-01`–`LS-63`, `R-01`–`R-13`), see [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md), [TEST_RESULTS.md](TEST_RESULTS.md), [REMAINING_BLOCKERS.md](REMAINING_BLOCKERS.md), [LOCAL_SETUP.md](LOCAL_SETUP.md), [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md), [feature-matrix.md](feature-matrix.md), [progress.md](progress.md), and [labelsure-reference.md](labelsure-reference.md).
 
 Paths omit backend/ and frontend/src/. Run each Python suite with `python -m pytest -q tests/test_NAME.py`, substituting the suite name in the table. Verified means passed on local fixtures within the scope indicated. See ../TEST_REPORT.md and KNOWN_ISSUES.md for limits.
 

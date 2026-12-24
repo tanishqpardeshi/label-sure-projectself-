@@ -3,7 +3,7 @@ import { WriteConflict } from './server/remote.ts'
 import { apiGuard } from './server/security.ts'
 import { ROLES } from './server/store.ts'
 import { verifyPassword } from './server/auth.ts'
-import { prepareImage, recognizeImage } from './server/ocr.ts'
+import { ocrServiceStatus, pdfServiceStatus, prepareImage, recognizeImage } from './server/ocr.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -298,7 +298,7 @@ function attachImage(a: AnalysisRow, buf: Buffer, filename: string, panel: strin
   return img
 }
 
-async function processAnalysis(a: AnalysisRow) {
+async function processAnalysis(a: AnalysisRow, options: { allowSampleFallback?: boolean } = {}) {
   const photos = analysisImages(a.id)
   if (!photos.length) throw { status: 422, message: 'Add at least one readable image before submitting.' }
   a.attempts = (a.attempts ?? 0) + 1
@@ -340,7 +340,10 @@ async function processAnalysis(a: AnalysisRow) {
     let result: OcrResult
     try {
       if (!blob.length) throw Error('Missing panel. Restore storage or rescan.')
-      result = await recognizeImage(blob, img.id, img.info)
+      result = await recognizeImage(blob, img.id, img.info, { allowSampleFallback: Boolean(options.allowSampleFallback) })
+      if (result.engine === 'sample-fixture-ocr' && !notices.includes('Demo sample recognition used because real OCR dependencies are unavailable in this runtime.')) {
+        notices.push('Demo sample recognition used because real OCR dependencies are unavailable in this runtime.')
+      }
       if (!Array.isArray(result.codes) || !Array.isArray(result.lines) || result.lines.some(line =>
         line.image_id !== img.id || typeof line.text !== 'string' ||
         (line.confidence !== null && (!Number.isFinite(line.confidence) || line.confidence < 0 || line.confidence > 1))))
@@ -527,7 +530,16 @@ function sendErr(res: Response, err: unknown) {
 
 // --- Health & capabilities ---
 app.get('/health', (_req, res) => {
-  res.json({ database: process.env.LABELSURE_STORAGE || 'local', worker: 'online' })
+  const ocr = ocrServiceStatus()
+  res.json({
+    backend: 'ok',
+    database: remote ? 'postgresql' : 'local',
+    object_storage: remote ? 's3' : 'local',
+    ocr_engine: ocr.engine,
+    rule_engine: 'demo',
+    pdf_generation: pdfServiceStatus(),
+    worker: 'online',
+  })
 })
 
 app.get('/api/demo', (_req, res) => {
@@ -602,13 +614,15 @@ app.get('/api/capabilities', (req, res) => {
 
 app.get('/api/readiness', (req, res) => {
   if (!requireUser(req, res, ['maintainer'])) return
+  const ocr = ocrServiceStatus()
   res.json({
     integrations: integrationStatus(),
     items: [
-      { name: 'Worker', status: 'online', details: 'Asynchronous local OCR; interrupted scans become retryable failures on restart.' },
+      { name: 'Worker', status: 'online', details: 'Asynchronous preview runner; interrupted scans become retryable failures on restart.' },
       { name: 'Rule library', status: 'Demo only', details: 'No reviewed rule pack has been approved.' },
       { name: 'Private storage', status: process.env.LABELSURE_STORAGE || 'local', details: remote ? 'PostgreSQL revision checks and private object storage.' : 'Local single-writer checkpoint.' },
-      { name: 'OCR engine', status: 'Local Tesseract', details: 'Uploads use the shared Python decoder, English/Hindi models and real OCR; failures are reported on the inspection.' },
+      { name: 'OCR engine', status: ocr.available ? `Python (${ocr.engine})` : 'Unavailable', details: ocr.detail },
+      { name: 'PDF generation', status: pdfServiceStatus(), details: pdfServiceStatus() === 'reportlab' ? 'Shared Python snapshot renderer.' : 'Pure-Node ASCII PDF 1.4 preview fallback (no embedded images or Devanagari glyphs).' },
       { name: 'Product identity', status: 'Sandbox', details: 'Synthetic catalogue only.' },
       { name: 'Marketplace', status: 'Sandbox', details: 'No authorised live partner configured.' },
       { name: 'Weighing', status: 'Simulator', details: 'Hardware and reviewed tolerance required.' },
@@ -742,7 +756,7 @@ app.post('/api/sample', async (req, res) => {
       const file = path.resolve('samples', `${p}.png`)
       attachImage(a, fs.readFileSync(file), `${p}.png`, p.charAt(0).toUpperCase() + p.slice(1))
     }
-    await processAnalysis(a)
+    await processAnalysis(a, { allowSampleFallback: DEMO_ENABLED })
     res.json(detail(a))
   } catch (err) {
     sendErr(res, err)

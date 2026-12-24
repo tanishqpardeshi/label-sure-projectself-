@@ -1,6 +1,7 @@
 """Only internally generated object keys ever reach this interface."""
 
 import os
+from datetime import timedelta
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -9,6 +10,13 @@ ROOT = Path(os.getenv("LABELSURE_DATA", ".local")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
 REMOTE = os.getenv("MINIO_ENDPOINT")
 BUCKET = os.getenv("MINIO_BUCKET", "labelsure")
+
+
+def _use_tls() -> bool:
+    raw = os.getenv("MINIO_SECURE")
+    if raw is None or raw == "":
+        raw = os.getenv("MINIO_TLS", "true")
+    return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
 @lru_cache
@@ -20,7 +28,7 @@ def client():
         REMOTE,
         access_key=os.environ["MINIO_ACCESS_KEY"],
         secret_key=os.environ["MINIO_SECRET_KEY"],
-        secure=os.getenv("MINIO_TLS", "true") == "true",
+        secure=_use_tls(),
     )
     if not c.bucket_exists(BUCKET):
         try:
@@ -30,6 +38,24 @@ def client():
             if exc.code != "BucketAlreadyOwnedByYou" or not c.bucket_exists(BUCKET):
                 raise
     return c
+
+
+def status() -> str:
+    """Return non-sensitive object storage availability without exposing endpoints or keys."""
+    if not REMOTE:
+        return "local"
+    try:
+        return "minio" if client().bucket_exists(BUCKET) else "unavailable"
+    except Exception:
+        return "unavailable"
+
+
+def presigned_get(key: str, expires_seconds: int = 300) -> str | None:
+    """Issue a short-lived private URL when backed by MinIO; returns None for local files."""
+    if not REMOTE:
+        return None
+    ttl = max(30, min(int(expires_seconds), 3600))
+    return client().presigned_get_object(BUCKET, key, expires=timedelta(seconds=ttl))
 
 
 def put(key, data):

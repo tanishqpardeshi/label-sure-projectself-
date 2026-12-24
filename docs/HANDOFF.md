@@ -1,6 +1,6 @@
-## LS-DEV-001 Alignment (Dec 2026)
+## Phase 2 Stabilization & LS-DEV-001 Alignment (Dec 2026)
 
-See [progress.md](progress.md), [feature-matrix.md](feature-matrix.md), [environment.md](environment.md), and [labelsure-reference.md](labelsure-reference.md) for current `LS-01`–`LS-63` / `R-01`–`R-13` traceability, AI Studio preview adaptations, environment inventory, and next unfinished tasks.
+See [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md), [LOCAL_SETUP.md](LOCAL_SETUP.md), [TEST_RESULTS.md](TEST_RESULTS.md), [REMAINING_BLOCKERS.md](REMAINING_BLOCKERS.md), [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md), [progress.md](progress.md), [feature-matrix.md](feature-matrix.md), [environment.md](environment.md), and [labelsure-reference.md](labelsure-reference.md).
 
 ---
 

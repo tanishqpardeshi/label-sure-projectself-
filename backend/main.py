@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     account,
+    config,
     core,
     identity,
     india,
@@ -34,23 +35,36 @@ from . import (
     review,
     special,
     storage,
+    vision,
     worker,
 )
 from .models import Analysis, Heartbeat, ImageAsset, uid
 from .views import detail, summary
 
+SETTINGS = config.load_settings()
+
 
 @asynccontextmanager
 async def lifespan(app):
+    errors = config.validate_settings(SETTINGS)
+    if errors and SETTINGS.is_production:
+        raise RuntimeError("Invalid production configuration: " + " ".join(errors))
     core.bootstrap()
     stop = threading.Event()
-    if os.getenv("LABELSURE_WORKER", "1") == "1":
+    if SETTINGS.worker_enabled:
         threading.Thread(target=worker.loop, args=(stop,), daemon=True).start()
     yield
     stop.set()
 
 
 app = FastAPI(title="LabelSure", version="1.0", lifespan=lifespan)
+
+
+def _allowed_origin(origin: str, host: str | None) -> bool:
+    clean = origin.rstrip("/")
+    if clean in SETTINGS.allowed_origins:
+        return True
+    return bool(host and urlsplit(origin).netloc == host)
 
 
 @app.middleware("http")
@@ -63,9 +77,7 @@ async def protection(request: Request, call_next):
     ) and not request.url.path.startswith("/api/v1/"):
         origin = request.headers.get("origin")
         if request.headers.get("x-labelsure") != "1" or (
-            origin
-            and urlsplit(origin).netloc != request.headers.get("host")
-            and origin != os.getenv("APP_ORIGIN")
+            origin and not _allowed_origin(origin, request.headers.get("host"))
         ):
             return JSONResponse({"detail": "Reload this page before submitting."}, 403)
     try:
@@ -108,42 +120,68 @@ def operator(user=U):
 operator_session = Depends(operator)
 
 
+def _pdf_status() -> str:
+    try:
+        import reportlab  # noqa: F401
+        return "reportlab"
+    except ImportError:
+        return "unavailable"
+
+
 @app.get("/health")
 def health(s: Session = S):
-    beat = s.get(Heartbeat, "worker")
-    ok = bool(
+    try:
+        beat = s.get(Heartbeat, "worker")
+        db_status = "postgresql" if SETTINGS.uses_postgres else "sqlite"
+    except Exception:
+        beat = None
+        db_status = "unavailable"
+    worker_ok = bool(
         beat
         and (
             datetime.now(UTC) - datetime.fromisoformat(beat.updated_at)
         ).total_seconds()
         < 300
     )
-    return {"database": "ok", "worker": "online" if ok else "no recent heartbeat"}
+    ocr = vision.engine_status()
+    return {
+        "backend": "ok",
+        "database": db_status,
+        "object_storage": storage.status(),
+        "ocr_engine": ocr["engine"] if ocr["status"] == "available" else "unavailable",
+        "rule_engine": "demo",
+        "pdf_generation": _pdf_status(),
+        "worker": "online" if worker_ok else "no recent heartbeat",
+    }
 
 
 @app.get("/api/capabilities")
 def capabilities(s: Session = S, user=U):
     active = core.active(s)
+    ocr = vision.engine_status()
+    lang_names = {"eng": "English", "hin": "Hindi (Devanagari)"}
     return dict(
         version=active.version if active else None,
         reviewed=False,
-        scripts=["English"]
-        + (
-            ["Hindi (Devanagari)"]
-            if os.getenv("OCR_ENGINE", "tesseract") == "tesseract"
-            else []
-        ),
+        scripts=[lang_names[code] for code in ocr["languages"] if code in lang_names],
     )
 
 
 @app.get("/api/readiness")
 def ready(s: Session = S, user=U):
     core.allow(user, "maintainer")
+    ocr = vision.engine_status()
+    status = health(s)
     return {
         "items": [
             dict(name=n, status=t, details=d)
             for n, t, d in [
-                ("Worker", health(s)["worker"], "Database queue and OCR"),
+                ("Worker", status["worker"], "Database queue and OCR"),
+                (
+                    "OCR engine",
+                    f"{ocr['engine']} ({ocr['status']})",
+                    "Configured languages: " + ", ".join(ocr["languages"]),
+                ),
                 (
                     "Rule library",
                     "Demo only",
@@ -151,9 +189,10 @@ def ready(s: Session = S, user=U):
                 ),
                 (
                     "Private storage",
-                    "Configured",
+                    status["object_storage"],
                     "MinIO" if storage.REMOTE else "Local files",
                 ),
+                ("PDF generation", status["pdf_generation"], "Snapshot report renderer"),
                 ("Product identity", "Sandbox", "Synthetic catalogue only."),
                 ("Marketplace", "Sandbox", "No authorised live partner configured."),
                 ("Weighing", "Simulator", "Hardware and reviewed tolerance required."),

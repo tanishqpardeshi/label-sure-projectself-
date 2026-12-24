@@ -148,9 +148,54 @@ def _version():
     ).splitlines()[0]
 
 
+def _configured_languages() -> list[str]:
+    raw = os.getenv("OCR_LANGUAGES", "eng+hin")
+    langs = [
+        item.strip().lower()
+        for item in raw.replace(",", "+").split("+")
+        if item.strip()
+    ]
+    supported = [lang for lang in langs if SCRIPTS.get(lang, {}).get("available")]
+    return supported or [k for k, v in SCRIPTS.items() if v["available"]]
+
+
+def engine_status() -> dict:
+    """Non-sensitive OCR readiness check for /health and /api/readiness."""
+    backend = os.getenv("OCR_ENGINE", "tesseract").strip().lower() or "tesseract"
+    languages = _configured_languages()
+    if backend == "paddle":
+        root = os.getenv("PADDLE_MODEL_DIR", "").strip()
+        if not root:
+            return {"status": "unavailable", "engine": "paddle", "languages": languages}
+        p = Path(root)
+        models_ok = all((p / name / "inference.pdmodel").is_file() for name in ("det", "rec", "cls"))
+        try:
+            import numpy  # noqa: F401
+            import paddleocr  # noqa: F401
+            return {
+                "status": "available" if models_ok else "unavailable",
+                "engine": "paddle",
+                "languages": languages,
+            }
+        except ImportError:
+            return {"status": "unavailable", "engine": "paddle", "languages": languages}
+    if backend == "tesseract":
+        models_ok = all((_MODEL_DIR / f"{lang}.traineddata").is_file() for lang in languages)
+        try:
+            _version()
+            return {
+                "status": "available" if models_ok else "unavailable",
+                "engine": "tesseract",
+                "languages": languages,
+            }
+        except (OSError, subprocess.SubprocessError):
+            return {"status": "unavailable", "engine": "tesseract", "languages": languages}
+    return {"status": "unavailable", "engine": "invalid", "languages": languages}
+
+
 def _tesseract(img):
     # One engine pass lets Tesseract choose a language per word on mixed lines.
-    languages = "+".join(k for k, v in SCRIPTS.items() if v["available"])
+    languages = "+".join(_configured_languages())
     cmd = [
         "tesseract",
         "stdin",
@@ -203,7 +248,7 @@ def _tesseract(img):
 
 
 @lru_cache
-def _paddle_model():
+def _paddle_model(lang: str = "en"):
     # Optional offline PaddleOCR 2.10 CPU profile. Never download during an inspection.
     root = Path(os.environ["PADDLE_MODEL_DIR"])
     dirs = {f"{name}_model_dir": str(root / name) for name in ("det", "rec", "cls")}
@@ -212,7 +257,7 @@ def _paddle_model():
     import paddleocr
 
     return paddleocr.__version__, paddleocr.PaddleOCR(
-        lang="en",
+        lang=lang,
         use_gpu=False,
         use_angle_cls=True,
         show_log=False,
@@ -221,11 +266,20 @@ def _paddle_model():
     )
 
 
+def _paddle_lang() -> str:
+    override = os.getenv("OCR_PADDLE_LANG", "").strip().lower()
+    if override:
+        return override
+    langs = _configured_languages()
+    return "devanagari" if "hin" in langs or "hi" in langs else "en"
+
+
 def _paddle(img):
+    lang = _paddle_lang()
     try:
         import numpy as np
 
-        version, model = _paddle_model()
+        version, model = _paddle_model(lang)
         blocks = model.ocr(np.asarray(img)[:, :, ::-1].copy(), cls=True)
     except (ImportError, OSError, KeyError, RuntimeError, ValueError) as err:
         raise RuntimeError(
@@ -238,7 +292,7 @@ def _paddle(img):
             lines.append(
                 (min(xs), min(ys), max(xs), max(ys), text, _score(float(confidence)))
             )
-    return f"PaddleOCR {version} • PP-OCRv4 • en", lines
+    return f"PaddleOCR {version} • PP-OCRv4 • {lang}", lines
 
 
 def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:

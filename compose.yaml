@@ -1,28 +1,41 @@
 name: labelsure
 x-runtime: &runtime
   image: labelsure:local
-  build: .
+  build:
+    context: .
+    args:
+      INSTALL_PADDLE: ${INSTALL_PADDLE:-0}
   init: true
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   volumes:
     - data:/data
+  env_file:
+    - path: .env
+      required: false
   environment:
+    APP_ENV: ${APP_ENV:-development}
     LABELSURE_DEMO: ${LABELSURE_DEMO:-1}
     LABELSURE_WORKER: "0"
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
-    DATABASE_URL: ${DATABASE_URL:-sqlite:////data/labelsure.sqlite}
-    MINIO_ENDPOINT: ${MINIO_ENDPOINT:-}
+    DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://labelsure:${POSTGRES_PASSWORD:-labelsure_local_dev}@db:5432/labelsure}
+    MINIO_ENDPOINT: ${MINIO_ENDPOINT:-objects:9000}
     MINIO_BUCKET: ${MINIO_BUCKET:-labelsure}
-    MINIO_TLS: ${MINIO_TLS:-true}
-    MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
-    MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+    MINIO_SECURE: ${MINIO_SECURE:-false}
+    MINIO_TLS: ${MINIO_TLS:-false}
+    MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-${MINIO_ROOT_USER:-labelsure}}
+    MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-labelsure_local_minio}}
+    OCR_ENGINE: ${OCR_ENGINE:-tesseract}
+    OCR_LANGUAGES: ${OCR_LANGUAGES:-eng+hin}
+    PADDLE_MODEL_DIR: ${PADDLE_MODEL_DIR:-}
     MAX_IMAGES: ${MAX_IMAGES:-6}
+    MAX_IMAGES_PER_ANALYSIS: ${MAX_IMAGES_PER_ANALYSIS:-6}
     MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-10485760}
     MAX_PIXELS: ${MAX_PIXELS:-25000000}
     REGION_MIN_COUNT: ${REGION_MIN_COUNT:-5}
-    APP_ORIGIN: ${APP_ORIGIN:-}
+    APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+    ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     OIDC_ISSUER: ${OIDC_ISSUER:-}
     OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
     OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
@@ -36,10 +49,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-        required: false
       objects:
-        condition: service_started
-        required: false
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:3000/health', timeout=4).close()"]
       interval: 10s
@@ -56,14 +67,17 @@ services:
     depends_on:
       web:
         condition: service_healthy
+      db:
+        condition: service_healthy
+      objects:
+        condition: service_healthy
   db:
-    profiles: [services]
     image: postgres:16-bookworm
     restart: unless-stopped
     environment:
       POSTGRES_DB: labelsure
       POSTGRES_USER: labelsure
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-labelsure_local_dev}
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
@@ -72,15 +86,20 @@ services:
       timeout: 4s
       retries: 12
   objects:
-    profiles: [services]
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z
     restart: unless-stopped
-    command: ["server", "/data"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports: ["127.0.0.1:9001:9001"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-labelsure}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-labelsure_local_minio}
     volumes:
       - bucket:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
 volumes:
   data:
