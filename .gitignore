@@ -4,6 +4,7 @@
 *.pyc
 __pycache__/
 .venv/
+.venv-paddle/
 node_modules/
 dist/
 .pytest_cache/
@@ -15,3 +16,17 @@ backups/
 *.pem
 *.key
 *.log
+models/
+*.pdmodel
+*.pdiparams
+*.pdiparams.info
+datasets/real/*
+!datasets/real/.gitkeep
+datasets/challenging/*
+!datasets/challenging/.gitkeep
+datasets/benchmark/*
+!datasets/benchmark/.gitkeep
+datasets/synthetic/*
+!datasets/synthetic/.gitkeep
+datasets/manifests/*.local.json
+datasets/annotations/*.local.json

@@ -12,6 +12,11 @@
 !samples/ground_truth.json
 !tests/
 !tests/**
+!datasets/
+!datasets/manifests/
+!datasets/manifests/manifest.template.json
+!datasets/annotations/
+!datasets/annotations/annotation.schema.json
 !migrations/
 !migrations/**
 !frontend/

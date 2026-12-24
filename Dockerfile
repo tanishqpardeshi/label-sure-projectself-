@@ -28,8 +28,8 @@ CMD ["sh", "-ec", "python -m backend.admin init && exec uvicorn backend.main:app
 FROM runtime AS test
 USER root
 RUN --mount=type=bind,target=/source \
-    cp -R /source/tests /source/pyproject.toml /source/benchmark.py . \
-    && chown -R labelsure:labelsure /app/tests /app/pyproject.toml /app/benchmark.py
+    cp -R /source/tests /source/datasets /source/pyproject.toml /source/benchmark.py . \
+    && chown -R labelsure:labelsure /app/tests /app/datasets /app/pyproject.toml /app/benchmark.py
 USER labelsure
 
 FROM runtime AS production

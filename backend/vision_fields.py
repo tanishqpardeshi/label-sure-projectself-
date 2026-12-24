@@ -1,4 +1,11 @@
-"""Field-specific, conservative extraction. Never assign a screening outcome here."""
+"""Field-specific, conservative extraction. Never assign a screening outcome here.
+
+Preserves original raw OCR text alongside normalized values, detects common OCR
+confusion patterns (unit glyphs, O/0, I/1, decimal separators, multiple prices,
+ambiguous dates, promotional/multipack quantities) without blind character
+replacement, and gates new declaration fields on explicit printed labels so
+unlabelled lines are never guessed.
+"""
 
 from __future__ import annotations
 
@@ -12,6 +19,11 @@ from decimal import Decimal
 # generic ones so e.g. 'Manufactured by' cannot become a manufacturing date.
 _LABELS = {
     "product_name": r"(?:product|common|commodity)\s+name|name of (?:the )?(?:product|commodity)|product(?=\s*:)|उत्पाद का नाम",
+    "brand": r"brand(?:\s+name)?(?=\s*:)|ब्रांड(?=\s*:)",
+    "generic_name": r"generic\s+name(?=\s*:)",
+    "product_category": r"(?:product\s+)?category(?=\s*:)",
+    "variant": r"(?:variant|flavour|flavor)(?=\s*:)",
+    "product_id": r"(?:product|item|sku)\s*(?:id|code|no\.?)(?=\s*:)",
     "net_quantity": r"net\s*(?:wt|weight|qty|quantity|vol(?:ume)?|contents?)\.?|शुद्ध\s*(?:मात्रा|वजन|भार)",
     "mrp": r"m\.?\s*r\.?\s*p\.?|maximum retail price|अधिकतम खुदरा मूल्य|एम\.?आर\.?पी\.?",
     "unit_price": r"unit (?:sale )?price|price per unit|इकाई मूल्य",
@@ -29,6 +41,11 @@ _LABELS = {
     "batch": r"(?:batch(?:/lot)?|lot)(?: (?:number|no\.?|code))?|बैच नंबर",
     "origin": r"country of origin|made in|मूल देश",
     "consumer_contact": r"consumer (?:care|contact|help(?:line)?)|customer care|helpline|e-?mail|tel|phone",
+    "postal_code": r"(?:pin(?:\s*code)?|postal\s*code)(?=\s*:)",
+    "allergens": r"allergens?(?:\s+info(?:rmation)?)?(?=\s*:)|contains(?=\s*:)",
+    "nutrition_serving_size": r"serving\s+size(?=\s*:)",
+    "nutrition_info": r"nutrition(?:al)?\s*(?:facts|information)(?=\s*:)",
+    "barcode_text": r"(?:barcode|ean|gtin)(?=\s*:)",
     "ingredients": r"ingredients?|सामग्री",
     "fssai": r"fssai(?: lic(?:en[sc]e)?\.?)?(?: no\.?)?",
 }
@@ -42,6 +59,11 @@ _TITLES = {
     "origin": "Country of origin",
     "use_by": "Use by",
     "batch": "Batch or lot",
+    "product_id": "Product ID",
+    "nutrition_serving_size": "Serving size",
+    "nutrition_info": "Nutrition information",
+    "barcode_text": "Barcode text",
+    "postal_code": "PIN code",
 }
 _UNITS = {
     "g": "g",
@@ -65,6 +87,7 @@ _UNITS = {
     "लीटर": "L",
     "ml": "mL",
     "millilitres": "mL",
+    "milliliters": "mL",
     "मिली": "mL",
     "cl": "cL",
     "mg": "mg",
@@ -73,22 +96,47 @@ _UNITS = {
     "m": "m",
     "count": "count",
     "nos": "count",
+    "no": "count",
+    "unit": "count",
+    "units": "count",
     "pcs": "count",
     "pieces": "count",
 }
-_NUM = r"-?(?:[0-9]{1,18}|[0-9]{1,3}(?:,[0-9]{2}){0,6},[0-9]{3}|[0-9]{1,3}(?:,[0-9]{3}){1,5})(?:\.[0-9]{1,9})?"
+_NUM = r"-?(?:[0-9]{1,3}(?:,[0-9]{2}){0,6},[0-9]{3}|[0-9]{1,3}(?:,[0-9]{3}){1,5}|[0-9]{1,18})(?:\.[0-9]{1,9})?"
 _CURRENCY = r"(?:₹|rs\.?|inr|रु\.?)"
 _DATES = {"manufacture_date", "packing_date", "import_date", "best_before", "use_by"}
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_DEV_DIGITS_RE = re.compile(r"[०-९]")
+_LAT_DIGITS_RE = re.compile(r"[0-9]")
 _PRICE = re.compile(
     rf"(?:{_CURRENCY})?\s*({_NUM})(?:\s*{_CURRENCY})?(?:\s*/-)?", re.IGNORECASE
+)
+_ALL_PRICES = re.compile(
+    rf"(?<![0-9,])(?:{_CURRENCY}\s*)?({_NUM})(?:\s*{_CURRENCY})?(?![0-9,])",
+    re.IGNORECASE,
 )
 _UNIT_PRICE = re.compile(
     rf"(?:{_CURRENCY})?\s*({_NUM})\s*(?:/|per)\s*(?:1\s*)?(\S+)", re.IGNORECASE
 )
+_MULTIPACK_RE = re.compile(
+    rf"(?:pack\s+of\s+)?([0-9]+)\s*[x×*]\s*({_NUM})\s*([^\s+]+)",
+    re.IGNORECASE,
+)
+_PROMO_QTY_RE = re.compile(
+    rf"({_NUM})\s*([^\s+]+)\s*\+\s*([0-9]+(?:\.[0-9]+)?\s*(?:%|[a-zA-Z\u0900-\u097F.]+))\s*(?:extra|free|bonus)?",
+    re.IGNORECASE,
+)
+_CONFUSED_UNITS = {"6", "६", "9", "m1", "ml1", "m|", "k9", "kg9", "1", "l1", "gm6"}
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[0-9][0-9\s-]{6,14}[0-9]")
+_PIN_RE = re.compile(r"\b([1-9][0-9]{5})\b")
+_INCL_TAX_RE = re.compile(
+    r"\(?\s*(?:incl(?:usive)?\.?\s*(?:of\s+)?(?:all\s+)?taxes)\s*\)?",
+    re.IGNORECASE,
+)
 
 
-def _calendar(raw):
+def _calendar(raw: str) -> str:
     ymd = re.fullmatch(r"([0-9]{4})([-/.])([0-9]{1,2})\2([0-9]{1,2})", raw)
     dmy = re.fullmatch(r"([0-9]{1,2})([-/.])([0-9]{1,2})\2([0-9]{4})", raw)
     if ymd:
@@ -97,62 +145,222 @@ def _calendar(raw):
         a, b = int(dmy[1]), int(dmy[3])
         if a == b or max(a, b) > 12:
             return date(int(dmy[4]), min(a, b), max(a, b)).isoformat()
+        raise ValueError("ambiguous_day_month")
     if re.fullmatch(r"[0-9]{1,2}[- /][a-zA-Z]{3,9}[- /][0-9]{4}", raw):
         parts = re.split("[- /]", raw)
         pattern = "%d %b %Y" if len(parts[1]) == 3 else "%d %B %Y"
         return datetime.strptime(" ".join(parts), pattern).date().isoformat()
-    raise ValueError
+    raise ValueError("unrecognized_date")
 
 
-def _normalize(key, raw):
+def _has_mixed_digits(raw: str) -> bool:
+    return bool(_DEV_DIGITS_RE.search(raw) and _LAT_DIGITS_RE.search(raw))
+
+
+def _normalize(key: str, raw: str) -> tuple[str, str, str, str, dict]:
     literal = raw.translate(_DIGITS)
+    details: dict = {}
+
+    if _has_mixed_digits(raw) and key in ({"net_quantity", "mrp", "unit_price", "fssai"} | _DATES):
+        details["mixed_numeral_scripts"] = True
+
     if key in _DATES:
         if key in ("best_before", "use_by") and re.match(
             r"[0-9]+\s*(?:days?|months?|weeks?|years?)\b", literal, re.IGNORECASE
         ):
-            return "shelf_life", literal, "", ""
+            return "shelf_life", literal, "", "", details
+        if re.fullmatch(r"(?:0?[1-9]|1[0-2])[- /][0-9]{4}", literal):
+            details["precision"] = "month_year"
+            return (
+                key,
+                "",
+                "",
+                "Only month and year were read; confirm the exact day if required.",
+                details,
+            )
         try:
-            return key, _calendar(literal), "", ""
-        except ValueError:
-            return key, "", "", "Confirm the full calendar date and date convention."
+            iso = _calendar(literal)
+            if details.get("mixed_numeral_scripts"):
+                return (
+                    key,
+                    iso,
+                    "",
+                    "Mixed numeral scripts detected; confirm the printed date.",
+                    details,
+                )
+            return key, iso, "", "", details
+        except ValueError as err:
+            if str(err) == "ambiguous_day_month":
+                details["ambiguous_format"] = "DMY_vs_MDY"
+                return (
+                    key,
+                    "",
+                    "",
+                    "Ambiguous date format (DD/MM vs MM/DD). Confirm against the package.",
+                    details,
+                )
+            return key, "", "", "Confirm the full calendar date and date convention.", details
+
     if key == "net_quantity":
+        promo = _PROMO_QTY_RE.search(literal)
+        if promo:
+            base_num = promo[1].replace(",", "")
+            base_unit = _UNITS.get(promo[2].casefold().rstrip("."), "")
+            details["promo_extra"] = promo[3].strip()
+            details["base_quantity"] = f"{base_num} {base_unit}".strip()
+            return (
+                key,
+                "",
+                base_unit,
+                "Promotional extra quantity declared; confirm net quantity excluding/including free offer.",
+                details,
+            )
+        multi = _MULTIPACK_RE.fullmatch(literal.strip())
+        if multi:
+            count = int(multi[1])
+            each = Decimal(multi[2].replace(",", ""))
+            unit = _UNITS.get(multi[3].casefold().rstrip("."))
+            if unit and count > 0:
+                total = each * count
+                total_str = format(total.normalize(), "f")
+                details["multipack"] = {
+                    "count": count,
+                    "each": str(each),
+                    "unit": unit,
+                    "total": total_str,
+                }
+                issue = (
+                    "Mixed numeral scripts detected; confirm the printed digits."
+                    if details.get("mixed_numeral_scripts")
+                    else ""
+                )
+                return key, total_str, unit, issue, details
         match = re.fullmatch(rf"({_NUM})\s*(\S+)\.?", literal)
-        unit = _UNITS.get(match[2].casefold().rstrip(".")) if match else None
-        if match and unit:
-            return key, match[1].replace(",", ""), unit, ""
-        return key, "", "", "Confirm the quantity digits and unit on the pack."
+        if match:
+            raw_unit = match[2].casefold().rstrip(".")
+            unit = _UNITS.get(raw_unit)
+            if unit:
+                issue = (
+                    "Mixed numeral scripts detected; confirm the printed digits."
+                    if details.get("mixed_numeral_scripts")
+                    else ""
+                )
+                return key, match[1].replace(",", ""), unit, issue, details
+            if raw_unit in _CONFUSED_UNITS or match[2].rstrip(".") in _CONFUSED_UNITS:
+                details["suspected_unit_confusion"] = match[2]
+                return (
+                    key,
+                    "",
+                    "",
+                    "Possible unit character confusion (verify g/kg/mL/L against the pack).",
+                    details,
+                )
+        return key, "", "", "Confirm the quantity digits and unit on the pack.", details
+
     if key in ("mrp", "unit_price"):
-        value = re.sub(
-            r"\(?\s*(?:incl(?:usive)?\.?\s*(?:of )?(?:all )?taxes)\s*\)?",
-            "",
-            literal,
-            flags=re.IGNORECASE,
-        ).strip(" :")
+        tax_incl = bool(_INCL_TAX_RE.search(literal))
+        if tax_incl:
+            details["tax_inclusive"] = True
+        value = _INCL_TAX_RE.sub("", literal).strip(" :")
+        if key == "mrp":
+            # Detect letter/digit confusions such as 4O.OO or 1l.00 without silently fixing them.
+            if re.search(r"[0-9][OoIl|][0-9.]|[OoIl|]\.[Oo0]{2}|[0-9]\.[OoIl]{2}", value):
+                details["suspected_char_confusion"] = True
+                return (
+                    key,
+                    "",
+                    "",
+                    "Check the printed price digits (possible letter/digit confusion such as O/0 or I/1).",
+                    details,
+                )
+            # Detect multiple distinct price tokens on a single line (e.g., MRP vs Offer).
+            price_tokens = [
+                m[1].replace(",", "")
+                for m in _ALL_PRICES.finditer(value)
+                if re.search(r"[0-9]", m[1])
+            ]
+            if len(set(price_tokens)) > 1:
+                details["multiple_prices"] = price_tokens
+                return (
+                    key,
+                    "",
+                    "",
+                    "Multiple prices found on the same line; confirm the printed MRP.",
+                    details,
+                )
+            # Detect European-style decimal comma (e.g., 100,00) without silently rewriting,
+            # while allowing valid Indian/international digit grouping like 1,23,456.00.
+            if re.search(r"(?:^|[^0-9,])[0-9]+,[0-9]{2}(?:\s*(?:/-|[A-Za-z₹रु]|$))", value) and not re.search(
+                r"[0-9],[0-9]{2},[0-9]{3}", value
+            ):
+                details["suspected_decimal_comma"] = True
+                return (
+                    key,
+                    "",
+                    "",
+                    "Check decimal separator on the printed price.",
+                    details,
+                )
         match = (_PRICE if key == "mrp" else _UNIT_PRICE).fullmatch(value)
         if match:
             amount = match[1].replace(",", "")
             if key == "mrp":
-                # The demo checks INR amounts only. Preserve the number even
-                # when a currency cannot be independently read.
+                issues = []
+                if details.get("mixed_numeral_scripts"):
+                    issues.append("Mixed numeral scripts detected; confirm the printed price.")
                 if not re.search(_CURRENCY, literal, re.IGNORECASE):
-                    return (
-                        key,
-                        amount,
-                        "",
-                        "Confirm the currency against the printed MRP.",
-                    )
-                return key, amount, "INR", ""
+                    issues.append("Confirm the currency against the printed MRP.")
+                    return key, amount, "", " ".join(issues), details
+                return key, amount, "INR", " ".join(issues), details
             unit = _UNITS.get(match[2].casefold().rstrip("."))
             if unit and re.search(_CURRENCY, literal, re.IGNORECASE):
-                return key, amount, f"INR/{unit}", ""
-        return key, "", "", "Check the printed price, currency and unit."
+                issue = (
+                    "Mixed numeral scripts detected; confirm the printed unit price."
+                    if details.get("mixed_numeral_scripts")
+                    else ""
+                )
+                return key, amount, f"INR/{unit}", issue, details
+        return key, "", "", "Check the printed price, currency and unit.", details
+
+    if key == "fssai":
+        digits_only = re.sub(r"[\s-]", "", literal)
+        if re.fullmatch(r"[0-9]{14}", digits_only):
+            details["valid_format"] = True
+            return key, raw, "", "", details
+        details["valid_format"] = False
+        return (
+            key,
+            raw,
+            "",
+            "Confirm the 14-digit FSSAI licence number on the package.",
+            details,
+        )
+
+    if key == "consumer_contact":
+        email = _EMAIL_RE.search(literal)
+        phone = _PHONE_RE.search(literal)
+        pin = _PIN_RE.search(literal)
+        if email:
+            details["email"] = email.group(0)
+        if phone:
+            details["phone"] = phone.group(0).strip()
+        if pin:
+            details["pin_code"] = pin.group(1)
+
+    if key == "postal_code":
+        pin = _PIN_RE.fullmatch(literal.strip())
+        if pin:
+            return key, pin.group(1), "", "", details
+        return key, "", "", "Confirm the 6-digit PIN code.", details
+
     if key == "batch" and not re.fullmatch(r"[\w./-]+", literal):
-        return key, "", "", "Confirm the batch or lot identifier."
-    return key, raw, "", "" if raw else "Capture a readable value."
+        return key, "", "", "Confirm the batch or lot identifier.", details
+
+    return key, raw, "", "" if raw else "Capture a readable value.", details
 
 
-def _candidate(key, value, region):
-    key, normalized, unit, issue = _normalize(key, value)
+def _candidate(key: str, value: str, region: dict) -> dict:
+    key, normalized, unit, issue, details = _normalize(key, value)
     score = region.get("confidence")
     if score is not None and (
         type(score) not in (float, int)
@@ -160,7 +368,7 @@ def _candidate(key, value, region):
         or not 0 <= score <= 1
     ):
         raise ValueError("OCR confidence outside 0–1.")
-    return {
+    item = {
         "key": key,
         "label": _TITLES.get(key, key.replace("_", " ").capitalize()),
         "raw": region["text"],
@@ -171,6 +379,9 @@ def _candidate(key, value, region):
         "source": "ocr",
         "issue": issue,
     }
+    if details:
+        item["details"] = details
+    return item
 
 
 def _read(lines):
@@ -235,7 +446,7 @@ def extract(results: list[dict]) -> list[dict]:
             normalized = (
                 Decimal(value) if unit and value else (value or item["raw"]).casefold()
             )
-            if key == "net_quantity" and unit:
+            if key == "net_quantity" and unit and value:
                 dimension, factor = {
                     "g": ("mass", "1"),
                     "kg": ("mass", "1000"),

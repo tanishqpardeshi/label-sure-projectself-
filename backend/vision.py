@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import math
 import os
+import re
 import subprocess
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
@@ -14,8 +16,15 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .vision_codes import compare, decode
 from .vision_fields import extract
+from .vision_fields import extract as _parse_fields
+from .vision_preprocess import (
+    assess_quality,
+    map_box_from_deskew,
+    preprocess_for_ocr,
+    preprocess_line_crop,
+)
 
-__all__ = ["SCRIPTS", "compare", "extract", "prepare", "recognize"]
+__all__ = ["SCRIPTS", "compare", "engine_status", "extract", "prepare", "recognize"]
 
 SCRIPTS = {
     "eng": {"name": "English", "script": "Latin", "available": True},
@@ -26,6 +35,21 @@ SCRIPTS = {
 }
 _MODEL_DIR = Path(__file__).with_name("vision_models")
 _EXTENSIONS = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
+_NUM_ANCHOR_RE = re.compile(r"[0-9०-९]+(?:[.,][0-9०-९]+)?")
+_CRITICAL_KEYS = {
+    "net_quantity",
+    "mrp",
+    "unit_price",
+    "manufacture_date",
+    "packing_date",
+    "import_date",
+    "best_before",
+    "use_by",
+    "batch",
+    "fssai",
+}
 
 
 def _encode(image: Image.Image) -> bytes:
@@ -56,6 +80,26 @@ def _area(size, crop):
         min(w, math.ceil(x1 * w)),
         min(h, math.ceil(y1 * h)),
     )
+
+
+def _detect_script(text: str) -> str:
+    has_dev = bool(_DEVANAGARI_RE.search(text))
+    has_lat = bool(_LATIN_RE.search(text))
+    if has_dev and has_lat:
+        return "Mixed"
+    if has_dev:
+        return "Devanagari"
+    if has_lat:
+        return "Latin"
+    return "Unknown"
+
+
+def _normalize_text(text: str) -> str:
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text)).strip()
+
+
+def _rect_polygon(left: float, top: float, right: float, bottom: float) -> list[list[float]]:
+    return [[left, top], [right, top], [right, bottom], [left, bottom]]
 
 
 def prepare(
@@ -159,43 +203,88 @@ def _configured_languages() -> list[str]:
     return supported or [k for k, v in SCRIPTS.items() if v["available"]]
 
 
+def _resolve_paddle_dirs(lang: str) -> dict[str, str] | None:
+    """Resolve det/rec/cls model directories for a language without downloading."""
+    explicit_env = (
+        "PADDLE_DEV_MODEL_DIR" if lang in ("devanagari", "hi", "hin") else "PADDLE_EN_MODEL_DIR"
+    )
+    override = os.getenv(explicit_env, "").strip()
+    root_raw = os.getenv("PADDLE_MODEL_DIR", "").strip()
+    roots = [Path(p) for p in (override, root_raw) if p]
+    for root in roots:
+        # Layout 1: separate per-language rec dir sharing root det/cls.
+        lang_key = "devanagari" if lang in ("devanagari", "hi", "hin") else "en"
+        det = root / lang_key / "det" if (root / lang_key / "det" / "inference.pdmodel").is_file() else root / "det"
+        rec = root / lang_key / "rec"
+        cls = root / lang_key / "cls" if (root / lang_key / "cls" / "inference.pdmodel").is_file() else root / "cls"
+        if all((d / "inference.pdmodel").is_file() for d in (det, rec, cls)):
+            return {"det_model_dir": str(det), "rec_model_dir": str(rec), "cls_model_dir": str(cls)}
+        # Layout 2: legacy flat root/{det,rec,cls}.
+        legacy = {f"{name}_model_dir": root / name for name in ("det", "rec", "cls")}
+        if all((d / "inference.pdmodel").is_file() for d in legacy.values()):
+            return {k: str(v) for k, v in legacy.items()}
+    return None
+
+
+def _paddle_status(languages: list[str]) -> dict:
+    lang_key = "devanagari" if any(x in ("hin", "hi") for x in languages) else "en"
+    en_ok = _resolve_paddle_dirs("en") is not None
+    dev_ok = _resolve_paddle_dirs("devanagari") is not None
+    models_ok = en_ok or (dev_ok if lang_key == "devanagari" else False)
+    try:
+        import numpy  # noqa: F401
+        import paddleocr  # noqa: F401
+
+        return {
+            "status": "available" if models_ok else "unavailable",
+            "engine": "paddle",
+            "languages": languages,
+            "models": {"en": en_ok, "devanagari": dev_ok},
+        }
+    except ImportError:
+        return {
+            "status": "unavailable",
+            "engine": "paddle",
+            "languages": languages,
+            "models": {"en": en_ok, "devanagari": dev_ok},
+        }
+
+
+def _tesseract_status(languages: list[str]) -> dict:
+    models_ok = all((_MODEL_DIR / f"{lang}.traineddata").is_file() for lang in languages)
+    try:
+        _version()
+        return {
+            "status": "available" if models_ok else "unavailable",
+            "engine": "tesseract",
+            "languages": languages,
+        }
+    except (OSError, subprocess.SubprocessError):
+        return {"status": "unavailable", "engine": "tesseract", "languages": languages}
+
+
 def engine_status() -> dict:
     """Non-sensitive OCR readiness check for /health and /api/readiness."""
     backend = os.getenv("OCR_ENGINE", "").strip().lower() or "tesseract"
     languages = _configured_languages()
     if backend == "paddle":
-        root = os.getenv("PADDLE_MODEL_DIR", "").strip()
-        if not root:
-            return {"status": "unavailable", "engine": "paddle", "languages": languages}
-        p = Path(root)
-        models_ok = all((p / name / "inference.pdmodel").is_file() for name in ("det", "rec", "cls"))
-        try:
-            import numpy  # noqa: F401
-            import paddleocr  # noqa: F401
-            return {
-                "status": "available" if models_ok else "unavailable",
-                "engine": "paddle",
-                "languages": languages,
-            }
-        except ImportError:
-            return {"status": "unavailable", "engine": "paddle", "languages": languages}
+        return _paddle_status(languages)
     if backend == "tesseract":
-        models_ok = all((_MODEL_DIR / f"{lang}.traineddata").is_file() for lang in languages)
-        try:
-            _version()
-            return {
-                "status": "available" if models_ok else "unavailable",
-                "engine": "tesseract",
-                "languages": languages,
-            }
-        except (OSError, subprocess.SubprocessError):
-            return {"status": "unavailable", "engine": "tesseract", "languages": languages}
+        return _tesseract_status(languages)
+    if backend == "hybrid":
+        tess = _tesseract_status(languages)
+        pad = _paddle_status(languages)
+        any_ok = tess["status"] == "available" or pad["status"] == "available"
+        return {
+            "status": "available" if any_ok else "unavailable",
+            "engine": "hybrid",
+            "languages": languages,
+            "components": {"tesseract": tess["status"], "paddle": pad["status"]},
+        }
     return {"status": "unavailable", "engine": "invalid", "languages": languages}
 
 
-def _tesseract(img):
-    # One engine pass lets Tesseract choose a language per word on mixed lines.
-    languages = "+".join(_configured_languages())
+def _run_tesseract_tsv(img: Image.Image, languages: str, psm: int = 6) -> tuple[str, list]:
     cmd = [
         "tesseract",
         "stdin",
@@ -205,32 +294,27 @@ def _tesseract(img):
         "-l",
         languages,
         "--psm",
-        "6",
+        str(psm),
         "-c",
         "tessedit_create_tsv=1",
     ]
-    try:
-        if not all(
-            (_MODEL_DIR / f"{lang}.traineddata").is_file()
-            for lang in languages.split("+")
-        ):
-            raise FileNotFoundError
-        result = subprocess.run(
-            cmd,
-            input=_encode(img),
-            capture_output=True,
-            check=True,
-            timeout=30,
-            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-        )
-        if b"Failed loading language" in result.stderr:
-            raise OSError
-        engine = f"{_version()} • tessdata_fast 4.1.0 • {languages} • PSM 6"
-    except (OSError, subprocess.SubprocessError) as err:
-        raise RuntimeError(
-            "OCR unavailable. Check Tesseract, language data and worker capacity. Retry."
-        ) from err
-    rows = {}
+    if not all(
+        (_MODEL_DIR / f"{lang}.traineddata").is_file()
+        for lang in languages.split("+")
+    ):
+        raise FileNotFoundError
+    result = subprocess.run(
+        cmd,
+        input=_encode(img),
+        capture_output=True,
+        check=True,
+        timeout=30,
+        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+    )
+    if b"Failed loading language" in result.stderr:
+        raise OSError
+    version = _version()
+    rows: dict[tuple[str, ...], list] = {}
     for row in result.stdout.decode("utf-8").splitlines():
         parts = row.split("\t", 11)
         if parts[0] != "5" or len(parts) != 12 or not parts[-1].strip():
@@ -244,42 +328,57 @@ def _tesseract(img):
     for tokens in rows.values():
         xs, ys, xe, ye, words, scores = zip(*tokens, strict=False)
         lines.append((min(xs), min(ys), max(xe), max(ye), " ".join(words), min(scores)))
-    return engine, lines
+    return version, lines
+
+
+def _tesseract(img: Image.Image, *, psm: int = 6, languages: str | None = None):
+    langs = languages or "+".join(_configured_languages())
+    try:
+        version, lines = _run_tesseract_tsv(img, langs, psm=psm)
+        engine = f"{version} • tessdata_fast 4.1.0 • {langs} • PSM {psm}"
+    except (OSError, subprocess.SubprocessError) as err:
+        raise RuntimeError(
+            "OCR unavailable. Check Tesseract, language data and worker capacity. Retry."
+        ) from err
+    return engine, version, lines
 
 
 @lru_cache
 def _paddle_model(lang: str = "en"):
     # Optional offline PaddleOCR 2.10 CPU profile. Never download during an inspection.
-    root = Path(os.environ["PADDLE_MODEL_DIR"])
-    dirs = {f"{name}_model_dir": str(root / name) for name in ("det", "rec", "cls")}
-    if not all((Path(d) / "inference.pdmodel").is_file() for d in dirs.values()):
+    os.environ.setdefault("DISABLE_MODEL_SOURCE_CHECK", "True")
+    dirs = _resolve_paddle_dirs(lang)
+    if not dirs:
         raise RuntimeError("Install Paddle models before starting a worker.")
     import paddleocr
 
+    threads = max(1, int(os.getenv("PADDLE_CPU_THREADS", "2").strip() or "2"))
     return paddleocr.__version__, paddleocr.PaddleOCR(
         lang=lang,
         use_gpu=False,
         use_angle_cls=True,
         show_log=False,
-        cpu_threads=1,
+        cpu_threads=threads,
         **dirs,
     )
 
 
-def _paddle_lang() -> str:
+def _paddle_lang(hint_text: str = "") -> str:
     override = os.getenv("OCR_PADDLE_LANG", "").strip().lower()
-    if override:
+    if override and not hint_text:
         return override
+    if hint_text:
+        return "devanagari" if _DEVANAGARI_RE.search(hint_text) else "en"
     langs = _configured_languages()
     return "devanagari" if "hin" in langs or "hi" in langs else "en"
 
 
-def _paddle(img):
-    lang = _paddle_lang()
+def _paddle(img: Image.Image, lang: str | None = None):
+    selected = lang or _paddle_lang()
     try:
         import numpy as np
 
-        version, model = _paddle_model(lang)
+        version, model = _paddle_model(selected)
         blocks = model.ocr(np.asarray(img)[:, :, ::-1].copy(), cls=True)
     except (ImportError, OSError, KeyError, RuntimeError, ValueError) as err:
         raise RuntimeError(
@@ -290,53 +389,305 @@ def _paddle(img):
         for polygon, (text, confidence) in block or []:
             xs, ys = zip(*polygon, strict=False)
             lines.append(
-                (min(xs), min(ys), max(xs), max(ys), text, _score(float(confidence)))
+                (
+                    min(xs),
+                    min(ys),
+                    max(xs),
+                    max(ys),
+                    text,
+                    _score(float(confidence)),
+                    [[float(p[0]), float(p[1])] for p in polygon],
+                )
             )
-    return f"PaddleOCR {version} • PP-OCRv4 • {lang}", lines
+    return f"PaddleOCR {version} • PP-OCRv4 • {selected}", str(version), lines
+
+
+def _extract_line_signature(text: str) -> tuple[str | None, str | None, str | None, str | None]:
+    """Parse one OCR line using the conservative field extractor."""
+    found = _parse_fields([{"lines": [{"id": "probe", "text": text, "confidence": 0.99}]}])
+    if not found:
+        return None, None, None, None
+    f = found[0]
+    return f["key"], f["value"], f["unit"], f["issue"]
+
+
+def _numeric_anchors(text: str) -> list[str]:
+    trans = text.translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+    return _NUM_ANCHOR_RE.findall(trans)
+
+
+def _needs_recheck(text: str, score: float | None) -> tuple[bool, str]:
+    """Decide whether a line deserves real pixel-level re-recognition."""
+    key, value, _, issue = _extract_line_signature(text)
+    if key in _CRITICAL_KEYS and (not value or issue):
+        return True, f"unparsed_{key}"
+    if key in _CRITICAL_KEYS and score is not None and score < 0.85:
+        return True, f"low_conf_{key}"
+    # Specific pixel-level trigger: digit followed by isolated '6', '६', '9', 'm1', 'k9'
+    # could be misread unit glyph on a net quantity declaration.
+    if re.search(r"[0-9०-९]\s*(?:6|६|9|m1|k9)\s*$", text, re.IGNORECASE) and (
+        key == "net_quantity" or re.search(r"\bnet\b", text, re.IGNORECASE)
+    ):
+        return True, "suspected_unit_glyph"
+    # Paddle en_dict frequently maps ₹ to 'F' before digits on MRP lines.
+    if key == "mrp" and re.search(r"\bF\s*[0-9]", text):
+        return True, "suspected_rupee_glyph"
+    return False, ""
+
+
+def _recheck_with_tesseract(
+    clean_img: Image.Image, box_px: tuple[int, int, int, int], original_text: str
+) -> tuple[str, float, str] | None:
+    """Re-read one cropped line with Tesseract PSM 7 on clean upscaled pixels."""
+    crop = preprocess_line_crop(clean_img, box_px)
+    langs = "eng+hin" if _DEVANAGARI_RE.search(original_text) and not re.search(r"^\s*net\b", original_text, re.IGNORECASE) else "eng"
+    try:
+        _, rows = _run_tesseract_tsv(crop, langs, psm=7)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not rows:
+        return None
+    text = " ".join(r[4] for r in rows).strip()
+    conf = min(r[5] for r in rows if r[5] is not None) if any(r[5] is not None for r in rows) else None
+    if conf is None or not text:
+        return None
+    return text, conf, f"tesseract_crop_psm7_{langs}"
+
+
+def _recheck_with_paddle(
+    clean_img: Image.Image, box_px: tuple[int, int, int, int], original_text: str
+) -> tuple[str, float, str] | None:
+    """Re-read one cropped line with PaddleOCR using script-matched rec model."""
+    crop = preprocess_line_crop(clean_img, box_px, pad=10, target_height=64)
+    lang = "devanagari" if _DEVANAGARI_RE.search(original_text) else "en"
+    try:
+        _, _, rows = _paddle(crop, lang=lang)
+    except RuntimeError:
+        return None
+    if not rows:
+        return None
+    text = " ".join(r[4] for r in rows).strip()
+    conf = min(r[5] for r in rows if r[5] is not None) if any(r[5] is not None for r in rows) else None
+    if conf is None or not text:
+        return None
+    return text, conf, f"paddle_crop_{lang}"
+
+
+def _reconcile_candidate(
+    original_text: str,
+    original_conf: float | None,
+    candidate_text: str,
+    candidate_conf: float,
+    method: str,
+    reason: str,
+) -> tuple[str, float | None, dict, bool]:
+    """Compare original and re-read values by parsed structure, never blind max confidence."""
+    orig_k, orig_v, orig_u, orig_issue = _extract_line_signature(original_text)
+    cand_k, cand_v, cand_u, cand_issue = _extract_line_signature(candidate_text)
+
+    recovery = {
+        "method": method,
+        "reason": reason,
+        "original_text": original_text,
+        "original_confidence": original_conf,
+        "candidate_text": candidate_text,
+        "candidate_confidence": candidate_conf,
+        "adopted": False,
+        "conflict": False,
+    }
+
+    # Exact agreement on parsed critical declaration.
+    if orig_k and cand_k == orig_k and orig_v and cand_v == orig_v and orig_u == cand_u and not orig_issue and not cand_issue:
+        recovery["agreement"] = True
+        return original_text, original_conf, recovery, False
+
+    # Case 1: Original was unparsed / had issue; candidate parses cleanly AND matches numeric anchor.
+    if (not orig_v or orig_issue) and cand_k and cand_v and not cand_issue:
+        orig_nums = _numeric_anchors(original_text)
+        cand_nums = _numeric_anchors(candidate_text)
+        anchor_ok = bool(cand_nums) and (cand_nums[0] in orig_nums or not orig_nums)
+        # Special case: ₹ -> F in Paddle en_dict; numeric value still matches exactly.
+        if orig_k == "mrp" and cand_k == "mrp" and orig_v and cand_v == orig_v and cand_u == "INR":
+            anchor_ok = True
+        if anchor_ok and candidate_conf >= 0.70:
+            recovery["adopted"] = True
+            return candidate_text, candidate_conf, recovery, False
+
+    # Case 2: Both parsed cleanly to DIFFERENT values -> preserve conflict, do NOT pick blindly!
+    if orig_k and cand_k == orig_k and orig_v and cand_v and (orig_v != cand_v or orig_u != cand_u):
+        recovery["conflict"] = True
+        return original_text, original_conf, recovery, True
+
+    return original_text, original_conf, recovery, False
+
+
+def _map_to_full_box(
+    left: float,
+    top: float,
+    right: float,
+    bottom: float,
+    crop_offset: tuple[int, int, int, int],
+    full_size: tuple[int, int],
+    prep_meta: dict,
+) -> list[float]:
+    W, H = full_size
+    x, y, r, b = crop_offset
+    ocr_w, ocr_h = prep_meta["ocr_size"]
+    pre_w, pre_h = prep_meta["pre_deskew_size"]
+    base_w, base_h = prep_meta["base_size"]
+    # Invert deskew if applied.
+    if prep_meta["deskew_angle"]:
+        left, top, right, bottom = map_box_from_deskew(
+            (left, top, right, bottom),
+            (pre_w, pre_h),
+            (ocr_w, ocr_h),
+            prep_meta["deskew_angle"],
+        )
+    # Invert optional upscaling back to crop coords.
+    sx = (r - x) / max(1.0, float(base_w)) * (base_w / max(1.0, float(pre_w)))
+    sy = (b - y) / max(1.0, float(base_h)) * (base_h / max(1.0, float(pre_h)))
+    bx = max(0.0, min(1.0, (x + left * sx) / W))
+    by = max(0.0, min(1.0, (y + top * sy) / H))
+    bx2 = max(bx, min(1.0, (x + right * sx) / W))
+    by2 = max(by, min(1.0, (y + bottom * sy) / H))
+    return [bx, by, bx2 - bx, by2 - by]
 
 
 def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
+    import time
+
+    started = time.perf_counter()
     backend = os.getenv("OCR_ENGINE", "").strip().lower() or "tesseract"
-    if backend not in ("paddle", "tesseract"):
-        raise RuntimeError("Unsupported OCR_ENGINE. Configure tesseract or paddle.")
+    if backend not in ("paddle", "tesseract", "hybrid"):
+        raise RuntimeError("Unsupported OCR_ENGINE. Configure tesseract, paddle, or hybrid.")
+
     with Image.open(io.BytesIO(display_png)) as full:
         W, H = full.size
         x, y, r, b = _area(full.size, metadata.get("crop"))
-        img = full.crop((x, y, r, b))
-        img.thumbnail((3000, 3000), Image.Resampling.LANCZOS)
-        codes = decode(img, image_id, (x / W, y / H, (r - x) / W, (b - y) / H))
-        luminance = img.convert("L")
-        lo, hi = luminance.getextrema()
-        transforms = ["limit_long_edge_3000"]
-        if 0 < hi - lo < 128:
-            img = ImageOps.autocontrast(luminance).convert("RGB")
-            transforms.append("autocontrast")
-        engine, rows = (_tesseract if backend == "tesseract" else _paddle)(img)
-        sx, sy = (r - x) / img.width, (b - y) / img.height
+        crop_img = full.crop((x, y, r, b))
+        work_thumb = crop_img.copy()
+        work_thumb.thumbnail((3000, 3000), Image.Resampling.LANCZOS)
+        codes = decode(work_thumb, image_id, (x / W, y / H, (r - x) / W, (b - y) / H))
+
+        quality = assess_quality(work_thumb)
+        allow_deskew = os.getenv("OCR_ENABLE_DESKEW", "1").strip() != "0"
+        allow_persp = os.getenv("OCR_ENABLE_PERSPECTIVE", "0").strip() == "1"
+        img, prep_meta = preprocess_for_ocr(
+            work_thumb,
+            quality=quality,
+            allow_deskew=allow_deskew,
+            allow_perspective=allow_persp,
+        )
+        # Keep un-thresholded clean image aligned with OCR frame for targeted line re-reads.
+        clean_for_reocr = img
+
+        primary = backend
+        warnings: list[str] = []
+        if backend == "hybrid":
+            pref = os.getenv("OCR_HYBRID_PRIMARY", "tesseract").strip().lower()
+            primary = "paddle" if pref == "paddle" else "tesseract"
+            if primary == "paddle" and _paddle_status(_configured_languages())["status"] != "available":
+                primary = "tesseract"
+                warnings.append("Secondary engine (paddle) unavailable; ran tesseract only.")
+
+        if primary == "tesseract":
+            engine_label, engine_ver, raw_rows = _tesseract(img)
+            rows = [
+                (left, top, right, bottom, txt, sc, _rect_polygon(left, top, right, bottom))
+                for left, top, right, bottom, txt, sc in raw_rows
+            ]
+            primary_name = "tesseract"
+        else:
+            engine_label, engine_ver, rows = _paddle(img)
+            primary_name = "paddle"
+
+        if backend == "hybrid":
+            engine_label = f"hybrid({primary_name}) • {engine_label}"
+
         lines = []
-        for left, top, right, bottom, text, score in rows:
+        conflicts = []
+        for left, top, right, bottom, text, score, polygon in rows:
             if right <= left or bottom <= top:
                 continue
-            box = [
-                (x + left * sx) / W,
-                (y + top * sy) / H,
-                (right - left) * sx / W,
-                (bottom - top) * sy / H,
-            ]
-            lines.append(
-                {
-                    "id": uuid4().hex,
-                    "image_id": image_id,
-                    "text": text,
-                    "box": box,
-                    "confidence": score,
-                }
-            )
+            raw_text = text
+            final_text = text
+            final_score = score
+            final_engine = primary_name
+            recovery = None
+
+            # Real pixel-level re-recognition on uncertain/unparseable critical lines.
+            # Skip re-OCR when deskew rotated the frame relative to clean_for_reocr? No,
+            # clean_for_reocr IS already aligned with img!
+            need, reason = _needs_recheck(text, score)
+            if need and not quality["is_blank"]:
+                cand = None
+                if backend == "hybrid":
+                    if primary_name == "tesseract":
+                        cand = _recheck_with_paddle(clean_for_reocr, (left, top, right, bottom), text)
+                        if cand is None:
+                            warnings.append("Secondary engine (paddle) unavailable for uncertain region; used crop re-OCR.")
+                            cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                    else:
+                        cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                elif primary_name == "tesseract":
+                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+                elif primary_name == "paddle" and reason == "suspected_rupee_glyph":
+                    cand = _recheck_with_tesseract(clean_for_reocr, (left, top, right, bottom), text)
+
+                if cand is not None:
+                    cand_text, cand_conf, method = cand
+                    final_text, final_score, recovery, is_conflict = _reconcile_candidate(
+                        raw_text, score, cand_text, cand_conf, method, reason
+                    )
+                    if recovery.get("adopted"):
+                        final_engine = f"{primary_name}+{method.split('_')[0]}"
+                    if is_conflict:
+                        conflicts.append(
+                            {
+                                "image_id": image_id,
+                                "original_text": raw_text,
+                                "candidate_text": cand_text,
+                                "method": method,
+                                "reason": reason,
+                            }
+                        )
+
+            box = _map_to_full_box(left, top, right, bottom, (x, y, r, b), (W, H), prep_meta)
+            entry = {
+                "id": uuid4().hex,
+                "image_id": image_id,
+                "text": final_text,
+                "raw_text": raw_text,
+                "normalized_text": _normalize_text(final_text),
+                "box": box,
+                "polygon": polygon,
+                "script": _detect_script(final_text),
+                "engine": final_engine,
+                "engine_version": str(engine_ver),
+                "confidence": final_score,
+            }
+            if recovery is not None:
+                entry["recovery"] = recovery
+            lines.append(entry)
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
         return {
-            "engine": engine,
+            "engine": engine_label,
+            "engine_name": backend,
+            "engine_version": str(engine_ver),
+            "languages": _configured_languages(),
             "lines": lines,
             "codes": codes,
-            "transforms": transforms,
+            "transforms": prep_meta["transforms"],
+            "quality": quality,
+            "preprocessing": {
+                "deskew_angle": prep_meta["deskew_angle"],
+                "perspective_applied": prep_meta["perspective_applied"],
+                "scale": prep_meta["scale"],
+            },
+            "warnings": list(dict.fromkeys(warnings)),
+            "conflicts": conflicts,
+            "elapsed_ms": elapsed_ms,
             "image_id": image_id,
             "ocr_size": list(img.size),
         }
