@@ -131,7 +131,11 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _PHONE_RE = re.compile(r"(?:\+?91[\s-]?)?[0-9][0-9\s-]{6,14}[0-9]")
 _PIN_RE = re.compile(r"\b([1-9][0-9]{5})\b")
 _INCL_TAX_RE = re.compile(
-    r"\(?\s*(?:incl(?:usive)?\.?\s*(?:of\s+)?(?:all\s+)?taxes)\s*\)?",
+    r"\(?\s*(?:incl(?:usive)?\.?\s*(?:of\s+)?(?:all\s+)?taxes|सभी\s+करों?\s+सहित)\s*\)?",
+    re.IGNORECASE,
+)
+_OFFER_PRICE_RE = re.compile(
+    r"\b(?:offer|sale|discount(?:ed)?|special|now|save|you\s+pay)\b",
     re.IGNORECASE,
 )
 
@@ -263,14 +267,35 @@ def _normalize(key: str, raw: str) -> tuple[str, str, str, str, dict]:
             details["tax_inclusive"] = True
         value = _INCL_TAX_RE.sub("", literal).strip(" :")
         if key == "mrp":
-            # Detect letter/digit confusions such as 4O.OO or 1l.00 without silently fixing them.
-            if re.search(r"[0-9][OoIl|][0-9.]|[OoIl|]\.[Oo0]{2}|[0-9]\.[OoIl]{2}", value):
+            if _OFFER_PRICE_RE.search(value):
+                details["multiple_prices_context"] = True
+                price_tokens = [
+                    m[1].replace(",", "")
+                    for m in _ALL_PRICES.finditer(value)
+                    if re.search(r"[0-9]", m[1])
+                ]
+                if price_tokens:
+                    details["multiple_prices"] = price_tokens
+                return (
+                    key,
+                    "",
+                    "",
+                    "Multiple or promotional price terms found on the same line; confirm the printed MRP.",
+                    details,
+                )
+            # Strip known currency tokens BEFORE checking letter/digit confusions
+            # so 'Rs. 50' never false-triggers on 'S' before '5'.
+            amt_check = re.sub(_CURRENCY, " ", value, flags=re.IGNORECASE).strip()
+            if re.search(
+                r"[0-9][OoIl|SBsb][0-9.]|[OoIl|SBsb]\.[Oo0]{2}|[0-9]\.[OoIlSBsb]{2}|[SBsb][0-9]",
+                amt_check,
+            ):
                 details["suspected_char_confusion"] = True
                 return (
                     key,
                     "",
                     "",
-                    "Check the printed price digits (possible letter/digit confusion such as O/0 or I/1).",
+                    "Check the printed price digits (possible letter/digit confusion such as O/0, I/1, S/5 or B/8).",
                     details,
                 )
             # Detect multiple distinct price tokens on a single line (e.g., MRP vs Offer).
@@ -309,6 +334,9 @@ def _normalize(key: str, raw: str) -> tuple[str, str, str, str, dict]:
                 if details.get("mixed_numeral_scripts"):
                     issues.append("Mixed numeral scripts detected; confirm the printed price.")
                 if not re.search(_CURRENCY, literal, re.IGNORECASE):
+                    # Bare 10+ digit number with no currency symbol is likely a phone/code, not MRP.
+                    if len(re.sub(r"\D", "", amount)) >= 9 and "." not in amount:
+                        return key, "", "", "Check the printed price, currency and unit.", details
                     issues.append("Confirm the currency against the printed MRP.")
                     return key, amount, "", " ".join(issues), details
                 return key, amount, "INR", " ".join(issues), details
@@ -386,6 +414,8 @@ def _candidate(key: str, value: str, region: dict) -> dict:
 
 def _read(lines):
     entity = None
+    pending_key = None
+    pending_line = None
     for line in lines:
         raw = line["text"]
         # A relative shelf-life clause refers to manufacturing or packing
@@ -403,6 +433,33 @@ def _read(lines):
             )
         ]
         if not marks:
+            if pending_key == "mrp" and _PRICE.fullmatch(_INCL_TAX_RE.sub("", raw.translate(_DIGITS)).strip(" :")):
+                combined = {
+                    **line,
+                    "text": f"{pending_line['text']} {raw}".strip(),
+                    "confidence": (
+                        None
+                        if None in (pending_line.get("confidence"), line.get("confidence"))
+                        else min(pending_line["confidence"], line["confidence"])
+                    ),
+                }
+                yield _candidate("mrp", raw, combined)
+                pending_key = pending_line = None
+                continue
+            if pending_key == "product_name" and raw.strip() and not re.fullmatch(r"[\W\d_]+", raw.strip()):
+                combined = {
+                    **line,
+                    "text": f"{pending_line['text']} {raw}".strip(),
+                    "confidence": (
+                        None
+                        if None in (pending_line.get("confidence"), line.get("confidence"))
+                        else min(pending_line["confidence"], line["confidence"])
+                    ),
+                }
+                yield _candidate("product_name", raw.strip(), combined)
+                pending_key = pending_line = None
+                continue
+            pending_key = pending_line = None
             if entity and re.search(
                 r"(?:^address\b|\b(?:road|street|lane|avenue|plot|sector|district|pin|city|nagar)\b|\b[0-9]{6}\b)",
                 raw,
@@ -415,13 +472,21 @@ def _read(lines):
                 )
             entity = None
             continue
+        pending_key = pending_line = None
         entity = None
         for idx, match in enumerate(marks):
             key = match.lastgroup
             end = marks[idx + 1].start() if idx + 1 < len(marks) else len(raw)
-            value = raw[match.end() : end].strip(" \t:|#;")
+            raw_span = raw[match.end() : end].strip()
+            value = raw_span.strip(" \t:|#;")
+            if key in _DATES and re.search(r"[-/.][0-9०-९][:;|#]+$", raw_span):
+                value = raw_span.lstrip(" \t:|#;")
             if idx + 1 < len(marks):
                 value = value.removesuffix(",")
+            if not value and idx == len(marks) - 1 and key in {"mrp", "product_name"}:
+                pending_key = key
+                pending_line = line
+                continue
             if key in {"manufacturer", "packer", "importer"}:
                 pieces = re.split(
                     r"(?:\s+address\s*:?\s*|,\s*(?=\d|plot\b|sector\b))",

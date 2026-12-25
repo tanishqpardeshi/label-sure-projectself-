@@ -220,6 +220,7 @@ def _run_direct_mode(
                     "image_quality": {r["image_id"]: r.get("quality") for r in ocr_results if r.get("quality")},
                     "warnings": [w for r in ocr_results for w in r.get("warnings", [])],
                     "conflicts": [c for r in ocr_results for c in r.get("conflicts", [])],
+                    "telemetry": [r["telemetry"] for r in ocr_results if r.get("telemetry")],
                 },
             }
             print(f"  [{engine} {idx}/{len(items)}] {pid}: {len(fields)} fields, {elapsed}ms", flush=True)
