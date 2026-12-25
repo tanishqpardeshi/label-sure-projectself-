@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = str(sock.getsockname()[1])
     sock.close()
-    env = dict(os.environ, PORT=port, NODE_ENV="test", ENABLE_DEMO_ACCOUNTS="true",
+    env = dict(os.environ, PORT=port, NODE_ENV="test", LABELSURE_DEMO="1",
                LABELSURE_NODE_DATA=directory, LABELSURE_STORAGE="local",
                BASE_URL="http://127.0.0.1:"+port, CAPTURES=directory)
     server = subprocess.Popen(["node", "server.ts"], env=env, stdout=subprocess.PIPE)
