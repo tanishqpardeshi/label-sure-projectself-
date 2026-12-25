@@ -1,4 +1,12 @@
-# OCR Benchmark Results (Phase 4)
+# OCR Benchmark Results (Phase 4.5 & Phase 4)
+
+> **Phase 4.5 Update (`61267ce`, Dec 25, 2026):** See [`PHASE_4_5_REPORT.md`](PHASE_4_5_REPORT.md), [`BENCHMARK_RECONCILIATION.md`](BENCHMARK_RECONCILIATION.md), [`OCR_ENGINE_COMPARISON.md`](OCR_ENGINE_COMPARISON.md), [`MRP_EXTRACTION.md`](MRP_EXTRACTION.md), and [`OCR_OPTIMIZATION.md`](OCR_OPTIMIZATION.md).
+> - **Independent `LabelSure_Challenge_v2b` (`test`, 30 SKUs, valid-glyph fonts, `SYNTHETIC`):** Live FastAPI **`168/175 (96.00%)`**, **`mrp=25/27 (92.59%)`**, **`fp=0`**, **`mean=2.88 s`**, `rss=46.1 MB` (vs baseline `162/175 = 92.57%`, `mrp=19/27`).
+> - **`LabelSure_Synthetic_v1` (`50` SKUs, previously examined, `SYNTHETIC`):** Live FastAPI **`269/288 (93.40%)`**, **`mrp=42/46 (91.30%)`**, **`fp=0`**, **`iu=0`**, `legacy=267/288` (up from canonical `260/288`, `mrp=33/46`, `legacy=257/288`).
+> - **`hybrid` rec-only (`det=False, cls=False`):** `269/288` (`Synthetic v1`), `167/175` (`Challenge v2b`), `fp=0`, peak RSS **`521–928 MB`** (down ~82% from `4.1–5.2 GiB`).
+> - **Real commercial photos:** `0` evaluated (**UNVERIFIED**).
+
+---
 
 Measured on Linux x86_64 (`4 vCPU`, `15 GiB RAM`, CPU-only) using
 [`benchmarks/ocr_benchmark.py`](../benchmarks/ocr_benchmark.py).

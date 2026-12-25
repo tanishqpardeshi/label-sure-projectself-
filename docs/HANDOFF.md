@@ -1,3 +1,17 @@
+## Phase 4.5 OCR Optimization, Reconciliation & MRP Extraction (Dec 25, 2026)
+
+- **Branch**: `feature/phase-4-5-ocr-optimization` (from `feature/phase-4-ocr-enhancement` at `1381bd540a63252244779d36af7e223b3eb7db99`; frozen implementation commit **`61267ce40d06c5c8ff1f18e706443a57d7f73169`**).
+- **Benchmark Reconciliation (`BENCHMARK_RECONCILIATION.md`)**: Root cause of `257/288` vs `258/288` (`51/59` vs `52/59`, `49/50` vs `50/50`) proven as `score.py` last-write-wins (`cands[-1]`) vs old CSV `cands[0]` across 5 conflicting/unverified fields (incl. `LSX003` batch `LX3127`/`1231 27`, `0` false passes). Rebuilt canonical [`benchmarks/score_synthetic_v1.py`](../benchmarks/score_synthetic_v1.py) with outcome buckets & assertions (**`16` runs / `1,852` CSV rows verified, `0` discrepancies**).
+- **MRP & Latency Optimization (`MRP_EXTRACTION.md`, `OCR_OPTIMIZATION.md`)**: Added pure-Pillow pixel NCC verifier (`backend/vision_currency.py`), fixed `eng+hin` MRP crop bug, added `--psm 13` 1.5x prefix recovery (`0.84` cap), zero/truncated fragment (`00`) & truncated-date colon (`2027-02-1:`) guards, Hindi tax-inclusive/offer/phone/`O`/`I`/`S`/`B` guards, multi-line `MRP:`/`Product Name:`, conservative `batch` split recovery (`0.84` cap), selective `_needs_psm3()` (**`64–83%` panels skipped**), and rec-only PaddleOCR (`det=False, cls=False`, peak RSS **`521–928 MB`**, down **~82%** from `4.1–5.2 GiB`).
+- **Frozen Results (`SYNTHETIC` ONLY — `0` real photos)**:
+  - **Independent `LabelSure_Challenge_v2b` (`test`, 30 SKUs, valid-glyph fonts):** Live FastAPI **`168/175 (96.00%)`**, **`mrp=25/27 (92.59%)`**, **`fp=0`**, `absent=2/2`, `conflict=2/2`, `ev=170/170`, **`mean=2.88 s`** (`p95=3.73 s`), `rss=46.1 MB`; `hybrid` rec-only `167/175 (95.43%, cv=156, cov=89.14%, fp=0, 2.39 s, 928 MB)`.
+  - **`LabelSure_Challenge_v2` (missing-glyph tofu-box negative control):** `11/11` `Liberation*` tofu boxes safely rejected (`0` false passes).
+  - **`LabelSure_Synthetic_v1` (re-eval, prev. examined):** Live FastAPI **`269/288 (93.40%)`**, **`mrp=42/46 (91.30%)`** (was `33/46 = 71.74%`), **`fp=0`**, **`iu=0`**, `legacy=267/288`, `mean=3.82–4.19 s` API (`3.16–3.36 s` direct).
+- **Still Blocked (NOT production ready)**: Real commercial product photo corpus (`0/50`), legal approval (`0/45` in `docs/LEGAL_REVIEW.csv`), Indic scripts (`tam`/`ben`/`tel`), TLS/OIDC/SigNoz/backup rehearsal.
+- **Exact Next Checkpoint**: Collect authorized real commercial packaging photographs (`50` products / `~150` images per `docs/DATASET_GUIDE.md`), evaluate on frozen `61267ce`, resolve horizontal column bleed on boxed top-right MRP layouts, and complete qualified legal review.
+
+---
+
 ## Phase 4 Advanced OCR, Reliability & Field Extraction (Dec 2026)
 
 - **Branch**: `feature/phase-4-ocr-enhancement` (based on `feature/phase-3-integration` at `adda29330a2880874a181c463d027c8dfeccacce`; frozen dataset commit `3bd490320cfcebff34c77f7cfe608eb2cf5b8b82`).

@@ -28,11 +28,12 @@ CMD ["sh", "-ec", "python -m backend.admin init && exec uvicorn backend.main:app
 FROM runtime AS test
 USER root
 RUN --mount=type=bind,target=/source \
-    mkdir -p datasets/manifests datasets/annotations \
+    mkdir -p datasets/manifests datasets/annotations benchmarks \
     && cp -R /source/tests /source/pyproject.toml /source/benchmark.py . \
+    && cp /source/benchmarks/score_synthetic_v1.py benchmarks/ \
     && cp /source/datasets/manifests/manifest.template.json datasets/manifests/ \
     && cp /source/datasets/annotations/annotation.schema.json datasets/annotations/ \
-    && chown -R labelsure:labelsure /app/tests /app/datasets /app/pyproject.toml /app/benchmark.py
+    && chown -R labelsure:labelsure /app/tests /app/benchmarks /app/datasets /app/pyproject.toml /app/benchmark.py
 USER labelsure
 
 FROM runtime AS production

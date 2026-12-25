@@ -1,10 +1,48 @@
-# OCR Engine Comparison — `LabelSure_Synthetic_v1` (`SYNTHETIC`)
+# OCR Engine Comparison — Phase 4.5 (`61267ce`) & Phase 4 Archive (`3bd4903`)
 
-> **All metrics below are from the `SYNTHETIC` 50-product / 150-image dataset (`LabelSure_Synthetic_v1`).**
-> Frozen commit: `3bd490320cfcebff34c77f7cfe608eb2cf5b8b82`. Confidence threshold: `0.85`.
-> Machine-readable outputs: [OCR_RESULTS.json](OCR_RESULTS.json) and [OCR_RESULTS.csv](OCR_RESULTS.csv).
+> **All metrics below are `SYNTHETIC` ONLY (`0` real commercial packaging photographs).**
+> Canonical single-source outputs: [`OCR_RESULTS.json`](OCR_RESULTS.json) and [`OCR_RESULTS.csv`](OCR_RESULTS.csv) (`16` runs, `1,852` rows, verified `0` discrepancies).
+> See [`BENCHMARK_RECONCILIATION.md`](BENCHMARK_RECONCILIATION.md) for the Phase 4 `257/288` vs `258/288` root cause.
 
-## Split-by-Split Comparison
+## Phase 4.5 — Independent Frozen Validation: `LabelSure_Challenge_v2b` (`test`, 30 SKUs / 175 fields)
+
+*Valid-glyph fonts (`DejaVuSerif`, `FreeSans`, `FreeSerif`, `NotoSans`), disjoint brands/layouts/prices, glare/rotation/low-contrast/Hindi/multipack/offers/missing/conflicts.*
+
+| Engine / Pipeline | Raw OCR | Normalized Exact | MRP Exact | Correct & Verified | Correct & Unverified | False Pass | Incorrect Unv. | Missing | Auto Accept Cov. | Mean ms | Peak RSS MB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `tesseract_baseline` | 162/175 | 162/175 (92.57%) | 19/27 (70.37%) | 153 | 9 | **0** | 2 | 11 | 87.43% | 1530.1 | 44.1 |
+| **`fastapi` (`tesseract_improved` default)** | 160/175 | **168/175 (96.00%)** | **25/27 (92.59%)** | 152 | 16 | **0** | 2 | 5 | 86.86% | **2877.4** | **46.1** |
+| `hybrid` (`paddle_en` rec-only) | 160/175 | 167/175 (95.43%) | **25/27 (92.59%)** | **156** | 11 | **0** | 2 | 6 | **89.14%** | **2392.1** | 928.0 |
+
+*(Negative control `LabelSure_Challenge_v2` with `Liberation*` fonts lacking `₹`: `fastapi` scored `160/175 = 91.43%`, `mrp=16/27`, **11/11 missing-glyph tofu boxes rejected with `0` false passes**.)*
+
+## Phase 4.5 — `LabelSure_Synthetic_v1` Re-Evaluation (Previously Examined, 50 SKUs / 288 fields)
+
+| Run | Split | Raw OCR | Normalized Exact | MRP Exact | Correct & Verified | Correct & Unverified | False Pass | Incorrect Unv. | Missing | Auto Accept Cov. | Legacy `score.py` | Mean ms | Peak RSS MB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `p4_fastapi_baseline` (`3bd4903`) | `dev` | 150/170 | 152/170 (89.41%) | 19/27 (70.37%) | 139 | 13 | 0 | 0 | 18 | 81.76% | 151/170 | 5603.8 | 46.8 |
+| `p45_fastapi` (`61267ce`) | `dev` | 150/170 | **158/170 (92.94%)** | **25/27 (92.59%)** | 139 | 19 | **0** | **0** | 12 | 81.76% | 157/170 | **4194.4** | 47.0 |
+| `p45_hybrid_rec_only` (`61267ce`) | `dev` | 150/170 | **158/170 (92.94%)** | **25/27 (92.59%)** | **144** | 14 | **0** | 1 | 11 | **84.71%** | 158/170 | **3384.2** | 751.6 |
+| `p4_fastapi_baseline` (`3bd4903`) | `cal` | 54/59 | 55/59 (93.22%) | 7/9 (77.78%) | 52 | 3 | 0 | 1 | 3 | 88.14% | 55/59 | 5449.8 | 35.0 |
+| `p45_fastapi` (`61267ce`) | `cal` | 54/59 | **56/59 (94.92%)** | **8/9 (88.89%)** | 52 | 4 | **0** | **0** | 3 | 88.14% | 56/59 | **3823.9** | 34.9 |
+| `p45_hybrid_rec_only` (`61267ce`) | `cal` | 54/59 | **56/59 (94.92%)** | **8/9 (88.89%)** | **53** | 3 | **0** | **0** | 3 | **89.83%** | 56/59 | **3249.5** | 521.2 |
+| `p4_fastapi_baseline` (`3bd4903`) | `test` | 51/59 | 53/59 (89.83%) | 7/10 (70.00%) | 49 | 4 | 0 | 0 | 6 | 83.05% | 51/59 | 5485.7 | 34.8 |
+| `p45_fastapi` (`61267ce`) | `test` | 51/59 | **55/59 (93.22%)** | **9/10 (90.00%)** | 50 | 5 | **0** | **0** | 4 | 84.75% | 54/59 | **4107.2** | 35.0 |
+| `p45_hybrid_rec_only` (`61267ce`) | `test` | 51/59 | **55/59 (93.22%)** | **9/10 (90.00%)** | **51** | 4 | **0** | **0** | 4 | **86.44%** | 54/59 | **3609.0** | 713.1 |
+
+**Combined `LabelSure_Synthetic_v1` (`50` SKUs, `288` fields):** `p45_fastapi` **`269/288 (93.40%)`**, **`mrp=42/46 (91.30%)`**, **`fp=0`**, **`iu=0`**, `legacy=267/288`; `p45_hybrid_rec_only` **`269/288 (93.40%)`**, `cv=248` (`86.11%` auto-accept coverage), `fp=0`, `peak_rss=521–752 MB` (down **~82%** from Phase 4's `4.1–5.2 GiB`).
+
+### Phase 4.5 Engine Decision
+
+- **Keep `OCR_ENGINE=tesseract` (`tesseract_improved`) default**: best/tied accuracy, `0` FP, `0` `iu` on `Synthetic v1`, **16–20× lower RAM (`46–47 MB` vs `752–928 MB`)**, zero ML image bloat.
+- **Keep `OCR_ENGINE=hybrid` (`paddle_en` rec-only) opt-in**: `+2.3–2.4 pp` acceptance coverage with `0` FP and `~0.5–0.9 GiB` peak RSS.
+- **Reject standalone `paddle_dev`** for mixed-script Indian labels (`42.71%`, `80` FP; `devanagari_dict.txt` lacks `₹` and mixes `0`/`O`/`०`).
+
+---
+
+## Phase 4 Archive — `LabelSure_Synthetic_v1` (`3bd4903`, legacy `score.py` totals)
+
+> Legacy archive preserved for historical audit (see reconciliation above).
 
 ### `development` Split (30 products, 170 expected fields, 6 absent, 4 conflict)
 

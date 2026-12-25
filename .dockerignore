@@ -12,6 +12,7 @@
 !samples/ground_truth.json
 !tests/
 !tests/**
+!benchmarks/score_synthetic_v1.py
 !datasets/manifests/manifest.template.json
 !datasets/annotations/annotation.schema.json
 datasets/synthetic/**

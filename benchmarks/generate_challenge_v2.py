@@ -30,14 +30,14 @@ _LATIN_FONTS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
     "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
     "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
 ]
 _HINDI_FONTS = [
-    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
     "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
 ]
 
 # Completely new synthetic products/brands (disjoint from LabelSure_Synthetic_v1).
@@ -123,7 +123,7 @@ def generate(out_dir: Path, seed: int = 2026045) -> dict:
 
     for idx, (pid, cat, name, brand, qty_val, qty_unit, cur, price, scenario) in enumerate(_CATALOG):
         latin_path = _LATIN_FONTS[idx % len(_LATIN_FONTS)]
-        latin_bold = latin_path if "Bold" in latin_path else "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+        latin_bold = latin_path if "Bold" in latin_path else "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"
         hindi_path = _HINDI_FONTS[idx % len(_HINDI_FONTS)]
 
         # Palette varies slightly across products; glare/low-contrast use muted grounds.
