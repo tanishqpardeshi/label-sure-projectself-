@@ -11,13 +11,16 @@
 - ~~PaddleOCR runtime inference & Python 3.12 `setuptools` dependency~~ → **Resolved in Phase 4** (live PP-OCRv4 `en`, `devanagari`, and `hybrid` inference verified in `.venv-paddle` using `scripts/setup_ocr_models.{sh,ps1}`; ~2.7 GiB RSS, so kept opt-in).
 - ~~Synthetic `250 6` / `0 ६` OCR unit misses on `crackers.jpg`, `Zero-Quantity`, and `Assam Tea`~~ → **Resolved in Phase 4** via real pixel `--psm 7` crop re-OCR (`33/33` `samples/`, `23/23` unseen synthetic E2E).
 
+- ~~Unmounted legacy `frontend/src/Admin.tsx` & dropped `f716b2b` UI/server regressions~~ → **Resolved during CI Repair** (`Admin.tsx` mounted in `main.tsx`, `adminRoutes` restored in `server.ts`, `Login.tsx` a11y/validation, `Intake.tsx`/`server.ts` idempotent `request_id`, `Special.tsx`/`server.ts` complaint context, `data.ts`/`Account.tsx` timeout + `204` notice, `Report.tsx` `Retry PDF`/`JSON` timeout).
+- ~~GitHub Actions CI failures (`ENABLE_DEMO_ACCOUNTS`, browser selectors, confidentiality scan)~~ → **Resolved** on both `feature/phase-4-5-ocr-optimization` (PR #2 verified green on GitHub Actions) and `feature/phase-5-compliance-engine` (PR #3 verified locally; pushed run checked separately).
+
 ## 2. Legal & Domain Review Blockers (`BLOCKED_LEGAL`)
 
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
-| No approved, effective-dated legal rule pack | `LS-16`, `LS-22`, `LS-49`, `R-01`–`R-10`, `R-12` | Complete qualified legal review of all **45 pending rows** in `docs/LEGAL_REVIEW.csv` (gazette citation, effective dates, exceptions, reviewer sign-off, test fixtures). Keep `DEMO RULES` separate. |
+| No approved, effective-dated legal rule pack | `LS-16`, `LS-22`, `LS-49`, `R-01`–`R-10`, `R-12` | Qualified legal review of all **45 pending rows** in `docs/LEGAL_REVIEW.csv` (`43` `SOURCE_VERIFIED`, `2` `SOURCE_IDENTIFIED`: `PC-04` and `KL-01`; `0` `APPROVED`, `0` `ACTIVE`). Keep `DEMO RULES` and Draft Sandbox separate. |
 | Missing approved nutrition scoring rubric | `LS-47`, `LS-48` | Approve versioned scoring methodology before setting `ENABLE_NUTRITION_SCORE=1`. |
-| Unapproved USP rounding / tolerance rule | `R-04` | Legal/domain sign-off on `backend/engine_candidates.py` (`evaluate_usp_candidate`) before enabling. |
+| Unapproved USP rounding / tolerance rule | `R-04` | Legal/domain sign-off on draft `R-04` (`backend/compliance.py` & `backend/engine_candidates.py`) before enabling. |
 | Unapproved MPE / sampling tolerance | `LS-51`, `R-13` | Approve statutory sampling/tolerance method. |
 
 ## 3. External Credentials, Models, Datasets & Hardware Blockers
@@ -25,7 +28,7 @@
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
 | Real commercial package photograph corpus (`0/50` products) | `LS-08`, `LS-09`, `TBD-04` | Collect authorized real-world photos (`50` products / `~150` package-side photos) to validate production accuracy and fit confidence calibration (`MIN_CALIBRATION_SAMPLES = 30`). |
-| Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`~2.7 GiB` RSS) | `LS-08` (Hybrid option) | Allocate `>= 4 GiB` RAM per ML worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
+| Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`521–928 MB` rec-only; `~4.1–5.2 GiB` full) | `LS-08` (Hybrid option) | Allocate `>= 1.5 GiB` RAM per rec-only hybrid worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
 | Authorized barcode / GTIN product catalogue API | `LS-40` | Provide licensed API adapter & credentials before setting `ENABLE_PRODUCT_LOOKUP=1`. |
 | Live marketplace partner API & webhook contract | `LS-42`, `LS-43` | Provide partner credentials & sandbox contract before setting `ENABLE_MARKETPLACE=1`. |
 | Calibrated IoT weighing device & driver | `LS-50`, `LS-51`, `R-13` | Provide certified hardware interface before setting `ENABLE_SCALE=1`. |
@@ -33,10 +36,11 @@
 | Additional Indian script datasets/models (`tam`, `ben`, `tel`) | `LS-39` | Collect benchmarked datasets and stage trained models (`TBD-02`). |
 | Email/SMS provider & live complaint desk routing | `LS-55`, `LS-56` | Configure SMTP/SMS adapter, `COMPLAINT_ROUTES`, `COMPLAINT_ESCALATIONS`, and authorized NCH integration if required. |
 | Production TLS ingress, OIDC, OpenTelemetry/SigNoz & backup drill | `LS-37`, Stage 6.14 | Provision HTTPS reverse proxy, TLS `DATABASE_URL` (`sslmode=verify-full`), TLS `MINIO_SECURE=true`, `OIDC_*`, SigNoz collector, and rehearse `pg_dump`/`pg_restore` + MinIO recovery. |
-| Unmounted legacy `frontend/src/Admin.tsx` | Admin UI | Calls `/users`, `/audit`, `/privacy` routes not exposed by current backend; decide whether to wire backend endpoints or remove dead component. |
+| Historical Git commits contain pre-cleanup docs/assets | Confidentiality policy | Current HEADs pass `tests/node/confidentiality.py` with **0 matches**. Prior commit `f716b2b` and earlier commits still retain pre-cleanup files in immutable Git history; no history rewrite performed without explicit owner authorization. |
 
 ## 4. Environment Notes
 
 - Built-in remote browser webview proxy returned a synthetic `403` (empty non-JSON body) on `POST /api/demo`; real headless Chromium (Playwright), `curl`, and `httpx` all pass against `http://127.0.0.1:3000`.
 - `minio/minio` on Docker Hub and anonymous `quay.io/minio/minio` pulls were discontinued; `compose.yaml` uses public non-root Chainguard MinIO pinned by digest (`MINIO_IMAGE` override available).
 - `GEMINI_API_KEY` is **NOT** required for OCR, auth, rules, DB, storage, or PDF.
+- Default branch remains `feature/india-regulatory-guidance` (no `main` branch yet); PR #2 and PR #3 remain open and unmerged pending owner review.

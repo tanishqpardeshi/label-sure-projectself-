@@ -578,7 +578,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
   const viewer = useRef<HTMLDivElement>(null)
   const tools = useRef<HTMLDivElement>(null)
   const editable = analysis.kind !== 'complaint' && ['manufacturer','inspector'].includes(user.role)
-  const tabs = ['Checks', 'Fields', 'Codes', ...(editable ? ['Review'] : [])]
+  const tabs = ['Checks', 'Fields', 'Codes', ...(editable ? ['Review', 'Draft Sandbox'] : [])]
   const c = report.context
   const rev = report.revision
   const children: {id:string; name:string}[] = analysis.children || []

@@ -1,3 +1,14 @@
+## GitHub CI Repair & Branch Stabilization (Dec 25, 2026)
+
+- **PR #2 (`feature/phase-4-5-ocr-optimization` @ `eacd27b21b463c0c321df15d481cd9e402f41c6b`)**: **GREEN on GitHub Actions** (`verify` pass on `push` `51791127601` & `pull_request` `51791131934`).
+- **Root Causes Resolved**: Updated `ENABLE_DEMO_ACCOUNTS`→`LABELSURE_DEMO=1` in `pilot_browser.py`/`benchmark.py`; repaired outdated selectors in `tests/browser.py`/`pilot_browser.py`; restored `f716b2b` regressions (`Login.tsx` a11y/validation, `Report.tsx` `Retry PDF`/timeout/`%PDF-`, `main.tsx` `Admin`/`Audit`/`Privacy` + hash preservation, `server.ts` `adminRoutes` + complaint context + `createDraft` idempotency, `Special.tsx` package details, `data.ts`/`Account.tsx` timeout + `204` notice, `Intake.tsx` `request_id` + matching-hash reload, `http.test.ts` `LABELSURE_TEST_PDF_DIR`); cleared all confidentiality hits (removed unreferenced `public/assets/aistudio/` staging files, sanitized 5 markdown docs, randomized password in `http.test.ts` — historical commits retained, no rewrite).
+- **Phase 5 Merge (`feature/phase-5-compliance-engine`)**: Zero-conflict merge of `eacd27b` + restored missing `'Draft Sandbox'` tab button in `frontend/src/Report.tsx` (verified live desktop & `360px` mobile).
+- **Verified Locally on Phase 5**: `lint`, `build`, `ruff`, host & Docker `pytest` **227/227**, `npm test` **24/24**, `browser_suite.py` PASS, `pilot_browser.py` PASS, `review_browser.py` PASS, `benchmark.py` `30/30` (`120/120` denials), `confidentiality.py` **0 matches** (`237` tracked, `39` built, `1` PDF, `23` raster images), live `e2e_phase3.py --skip-restart` **23/23** (`73,835` B PDF).
+- **Note**: Express serves `/api/users`, `/api/audit`, `/api/privacy`; FastAPI returns `404` on those 3 routes (Phase 6 parity item). `0/45` legal rules approved/active; `0/50` real photos.
+- **Exact Next Checkpoint**: Owner merges PR #2 → retargets/merges PR #3 → optionally switches default branch to protected `main` before starting Phase 6. See [`CI_REPAIR_REPORT.md`](CI_REPAIR_REPORT.md) and [`GITHUB_BRANCH_STATUS.md`](GITHUB_BRANCH_STATUS.md).
+
+---
+
 ## Phase 5 Regulatory Compliance Engine, Legal Rule Registry & Sandbox (Dec 25, 2026)
 
 - **Branch**: `feature/phase-5-compliance-engine` (based on `feature/phase-4-5-ocr-optimization` at `b04d925a9be0f9944a3adfe290620ac150c641d3`).

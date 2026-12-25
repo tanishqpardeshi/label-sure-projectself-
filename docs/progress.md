@@ -108,9 +108,20 @@ Only required when running the full **Python/FastAPI + Docker Compose** stack or
 - **Verified**: `ruff` clean; `unittest` **4/4**; `npm check/lint/build` clean; `npm test` **24/24**; host & Docker `labelsure:test` `pytest -q` **227/227**; live `tests/smoke.py` PASS; live `tests/e2e_phase3.py --skip-restart` **23/23** (`73,836` B PDF); live PostgreSQL 16 `/api/compliance/*` & RBAC `401`/`403` PASS.
 - **Docs added/updated**: `PHASE_5_REPORT.md`, `REGULATORY_SOURCE_REGISTER.md`, `RULE_ENGINE_ARCHITECTURE.md`, `RULE_APPLICABILITY.md`, `REGULATORY_REVIEW_GUIDE.md`, `RULE_TEST_RESULTS.md`, `COMPLIANCE_LIMITATIONS.md`, `LEGAL_REVIEW.csv`, `feature-matrix.md`, `progress.md`, `HANDOFF.md`.
 
+### Turn 8 — GitHub CI Repair & Branch Stabilization (Phase 4.5 / PR #2 & Phase 5 / PR #3)
+- **CI Root Causes Fixed on Phase 4.5 (`eacd27b21b463c0c321df15d481cd9e402f41c6b`)**:
+  - Replaced obsolete `ENABLE_DEMO_ACCOUNTS="true"` with `LABELSURE_DEMO="1"` in `tests/node/pilot_browser.py` and `tests/node/benchmark.py` (already fixed in `tests/node/browser_suite.py` by `dcfa4d0`); production demo guard unchanged.
+  - Updated outdated selectors in `tests/browser.py` and `tests/node/pilot_browser.py`, isolated `BrowserContext` cookies, resolved `CHROMIUM_PATH` or Playwright default in `review_browser.py`/`pilot_browser.py`/`browser.py`.
+  - Restored `f716b2b` regressions: `Login.tsx` a11y + `input:invalid` guard, `Report.tsx` `Exports` timeout/`%PDF-` check/`Retry PDF`, `main.tsx` `Admin`/`Audit`/`Privacy` routes + hash preservation, `server.ts` `adminRoutes` mount + complaint context + `createDraft` idempotency, `Special.tsx` optional package details, `data.ts`/`Account.tsx` timeout + `204` notice, `Intake.tsx` `request_id` + matching-hash reload, `tests/node/http.test.ts` `LABELSURE_TEST_PDF_DIR` write.
+  - Confidentiality cleanup (without weakening `tests/node/confidentiality.py` or rewriting history): sanitized `README.md`, `docs/PHASE_3_REPORT.md`, `docs/PROJECT_CONTEXT.md`, `docs/feature-matrix.md`, `docs/labelsure-reference.md`; removed unreferenced `public/assets/aistudio/` staging files; randomized synthetic password in `tests/node/http.test.ts`.
+- **Phase 4.5 PR #2 GitHub Actions**: **PASSED** (`push` `51791127601`, `pull_request` `51791131934`).
+- **Phase 5 Merge & Additional Fix**: Clean zero-conflict merge of `eacd27b` into `feature/phase-5-compliance-engine`; restored missing `'Draft Sandbox'` tab button in `frontend/src/Report.tsx` (verified live desktop + `360px` mobile on FastAPI).
+- **Verified on Phase 5**: `npm run lint`, `npm run build`, `ruff` clean, host & Docker `pytest` **227/227**, `npm test` **24/24**, `browser_suite.py` PASS, `pilot_browser.py` PASS, `review_browser.py` PASS, `benchmark.py` `30/30` (`120/120` denials), `confidentiality.py` **0 matches** (`237` tracked, `39` built, `1` PDF, `23` raster images), live `e2e_phase3.py --skip-restart` **23/23** (`73,835` B PDF).
+- **Docs added/updated**: `CI_REPAIR_REPORT.md`, `GITHUB_BRANCH_STATUS.md`, `TEST_RESULTS.md`, `DEPLOYMENT_READINESS.md`, `REMAINING_BLOCKERS.md`, `progress.md`, `HANDOFF.md`.
+
 ## Exact Next Unfinished Task
 
-1. Complete qualified human legal review of all 45 rows in `docs/LEGAL_REVIEW.csv` (pull exact PDFs for `PC-04` and `KL-01`, verify 2026–2027 transition dates, record real reviewer/date in approval workflow) before publishing any non-demo rule.
-2. Collect authorized real-world commercial package label photos (`50` products / `~150` photos per `docs/DATASET_GUIDE.md`), evaluate on frozen Phase 4.5 OCR (`61267ce`), and fit per-field thresholds on a real `calibration` split (`MIN_CALIBRATION_SAMPLES = 30`).
-3. Address horizontal column bleed on boxed top-right MRP layouts (`CHV003`, `CHV015`), `"Product: Imported Pasta"` boundary collision, and `nutrition_serving_size` crop re-OCR.
-4. Configure production TLS ingress, `DATABASE_URL` (`sslmode=verify-full`), `MINIO_SECURE=true`, OIDC, OpenTelemetry/SigNoz exporter, `>=1.5 GiB` worker RAM if enabling rec-only `OCR_ENGINE=hybrid`, and rehearse PostgreSQL+MinIO backup/restore.
+1. Owner reviews and merges **PR #2** into `feature/india-regulatory-guidance`, retargets and merges **PR #3**, and optionally creates protected `main` before starting Phase 6.
+2. Complete qualified human legal review of all 45 rows in `docs/LEGAL_REVIEW.csv` (`PC-04`, `KL-01`, and pending 2026–2027 dates) before publishing any non-demo rule.
+3. Collect authorized real-world commercial package label photos (`50` products / `~150` photos) to validate OCR beyond synthetic fixtures, and add FastAPI parity for `/api/users`, `/api/audit`, `/api/privacy` if desired.
+4. Configure production TLS ingress, `DATABASE_URL` (`sslmode=verify-full`), `MINIO_SECURE=true`, OIDC, OpenTelemetry/SigNoz exporter, and rehearse PostgreSQL+MinIO backup/restore.
