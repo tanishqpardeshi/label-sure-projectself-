@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { apiUrl, DISCLAIMER, DEMO, type Analysis, type User, type go, type Field, type Region } from './api'
 import { ReviewPanel } from './Review'
+import { SandboxRunner } from './CompliancePanel'
 import './review.css'
 
 type Result = 'Pass' | 'Fail' | 'Warning' | 'Unverified'
@@ -697,6 +698,7 @@ export default function Report({ analysis, user, go, refresh }: Props) {
         {editable && <div hidden={tab !== 'Review'}>
           <ReviewPanel report={report} analysis={analysis} user={user} go={go} refresh={refresh} selected={selected} show={show}/>
         </div>}
+        {editable && tab === 'Draft Sandbox' && <SandboxRunner analysisId={report.id}/>}
       </section>
     </div>
 

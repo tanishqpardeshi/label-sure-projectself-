@@ -19,7 +19,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && if [ "$INSTALL_PADDLE" = "1" ]; then pip install --no-cache-dir -r requirements-paddle.txt; fi
 RUN --mount=type=bind,target=/source --mount=type=bind,from=ui,source=/app/frontend/dist,target=/built \
     cp -R /source/backend /source/migrations /source/samples /source/alembic.ini . \
-    && mkdir -p frontend/dist && cp -R /built/. frontend/dist/ \
+    && mkdir -p frontend/dist docs && cp -R /built/. frontend/dist/ \
+    && cp /source/docs/LEGAL_REVIEW.csv docs/LEGAL_REVIEW.csv \
     && chown -R labelsure:labelsure /app
 USER labelsure
 EXPOSE 3000

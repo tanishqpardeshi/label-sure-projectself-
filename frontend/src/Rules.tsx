@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Archive, ArrowRight, BookOpenCheck, ChevronDown, CircleCheck, CircleX, FilePenLine, FlaskConical, Plus, Save, ShieldCheck } from 'lucide-react'
 import { api, CATEGORIES, DEMO, ORIGINS, post, type User } from './api'
 import { formatDate, useData } from './data'
+import ComplianceRegistry from './CompliancePanel'
 import './review.css'
 
 type Rule = {
@@ -215,6 +216,7 @@ export default function Rules({user}:{user:User}) {
     catch(e){setIssue((e as Error).message)}
     finally{setBusy(false)}
   }
+  const [view,setView]=useState<'demo'|'registry'>('demo')
   const published = data?.find(v=>v.state==='published')
   if (user.role!=='maintainer') return <p role="alert" className="error">Administrator access required.</p>
   return <div className="rv">
@@ -224,8 +226,13 @@ export default function Rules({user}:{user:User}) {
         <h1>Rule library</h1>
         <p className="rv-demo">{DEMO}</p>
       </div>
-      {data && !draft && <button className="btn primary" disabled={busy} onClick={create}><Plus size={17}/>New draft</button>}
+      <div className="rv-actions">
+        <button className={view==='demo'?'btn primary':'btn'} onClick={()=>setView('demo')}>Demo rules</button>
+        <button className={view==='registry'?'btn primary':'btn'} onClick={()=>setView('registry')}>Draft registry (R-01–R-13)</button>
+        {view==='demo' && data && !draft && <button className="btn primary" disabled={busy} onClick={create}><Plus size={17}/>New draft</button>}
+      </div>
     </div>
+    {view==='registry' ? <ComplianceRegistry user={user}/> : <>
     {data && <div className="rv-rule-summary-bar">
       <div className="rv-rule-stat">
         <span className="rv-meta">Active published version</span>
@@ -256,5 +263,6 @@ export default function Rules({user}:{user:User}) {
       </aside>
       <Editor key={current.version+current.state} user={user} row={current} previous={previous} reload={reload}/>
     </div>}
+    </>}
   </div>
 }
