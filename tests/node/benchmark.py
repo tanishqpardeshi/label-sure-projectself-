@@ -86,7 +86,7 @@ if __name__ == "__main__":
         port = str(sock.getsockname()[1])
         sock.close()
         env = dict(os.environ, NODE_ENV="test", PORT=port, LABELSURE_STORAGE="local",
-                   LABELSURE_NODE_DATA=directory, ENABLE_DEMO_ACCOUNTS="true", OCR_ENGINE="tesseract")
+                   LABELSURE_NODE_DATA=directory, LABELSURE_DEMO="1", OCR_ENGINE="tesseract")
         server = subprocess.Popen(["node", "server.ts"], env=env, stdout=subprocess.PIPE)
         try:
             assert server.stdout.readline()

@@ -526,12 +526,14 @@ function Codes({ report, show }: { report: Snapshot; show: Show }) {
 function Exports({ id }: { id: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [retry, setRetry] = useState<'pdf' | 'json'>('pdf')
   async function download(format: 'pdf' | 'json') {
     setError('')
     setBusy(format)
+    setRetry(format)
     try {
       const response = await fetch(apiUrl('/analyses/' + encodeURIComponent(id) + '/report.' + format),
-        { headers: { 'X-LabelSure':'1' }, credentials: 'same-origin', cache:'no-store' })
+        { headers: { 'X-LabelSure':'1' }, credentials: 'same-origin', cache:'no-store', signal: AbortSignal.timeout(35000) })
       if (response.status === 401) {
         window.dispatchEvent(new Event('session-expired'))
         throw new Error('Sign in again to download this report.')
@@ -541,14 +543,18 @@ function Exports({ id }: { id: string }) {
         throw new Error(typeof body?.detail === 'string' ? body.detail : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
       }
       const blob = await response.blob()
-      if (!blob.size) throw new Error('The exported file was empty. Retry the download.')
+      if (!blob.size || (format === 'pdf' ? await blob.slice(0, 5).text() !== '%PDF-' : JSON.parse(await blob.text()).id !== id)) {
+        throw new Error('The exported file was incomplete or invalid. Retry the download.')
+      }
       const anchor = document.createElement('a')
       anchor.href = URL.createObjectURL(blob)
       anchor.download = 'LabelSure-' + id + '.' + format
+      document.body.append(anchor)
       anchor.click()
+      anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000)
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
+      setError(e instanceof Error && e.message && !['AbortError', 'TimeoutError'].includes(e.name) ? e.message : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
     } finally {
       setBusy('')
     }
@@ -560,7 +566,7 @@ function Exports({ id }: { id: string }) {
     <button className="btn" disabled={!!busy} onClick={() => download('json')}>
       <FileJson size={17}/>{busy === 'json' ? 'Preparing…' : 'JSON'}
     </button>
-    {error && <span className="error" role="alert">{error}</span>}
+    {error && <div className="error rv-export-error" role="alert">{error} <button type="button" className="btn small" onClick={() => download(retry)}>Retry {retry.toUpperCase()}</button></div>}
   </div>
 }
 
