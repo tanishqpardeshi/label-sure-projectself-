@@ -1,3 +1,4 @@
+import { adminRoutes } from './server/admin.ts'
 import { integrationStatus } from './server/integrations.ts'
 import { WriteConflict } from './server/remote.ts'
 import { apiGuard } from './server/security.ts'
@@ -528,6 +529,8 @@ function sendErr(res: Response, err: unknown) {
   res.status(e.status || 500).json({ detail: e.message || 'Could not complete request.' })
 }
 
+adminRoutes(app, requireUser)
+
 // --- Health & capabilities ---
 app.get('/health', (_req, res) => {
   const ocr = ocrServiceStatus()
@@ -765,6 +768,26 @@ app.post('/api/sample', async (req, res) => {
   }
 })
 
+function createDraft(req: Request, res: Response, user: User, name: string, context: Record<string, unknown>, parent?: string) {
+  const requestId = req.body?.request_id
+  if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(requestId))) {
+    return res.status(422).json({ detail: 'Invalid request identifier.' })
+  }
+  const key = 'draft:' + user.id + ':' + requestId
+  const fingerprint = digest(JSON.stringify([name, context, parent]))
+  if (requestId) {
+    const previous = db.records.get(db.uniqueRecords.get(key) || '')
+    if (previous) {
+      if (previous.data.fingerprint !== fingerprint) return res.status(409).json({ detail: 'Details changed. Reopen the saved scan from the workspace.' })
+      return res.json(detail(db.analyses.get(previous.analysis_id!)!))
+    }
+  }
+  const a = createAnalysis(user, name, context)
+  a.parent_id = parent || null
+  if (requestId) addUniqueRecord(user.id, 'draft_request', key, { fingerprint }, a.id)
+  res.json(detail(a))
+}
+
 app.post('/api/analyses', (req, res) => {
   const user = requireUser(req, res, ['manufacturer', 'inspector'])
   if (!user) return
@@ -772,8 +795,7 @@ app.post('/api/analyses', (req, res) => {
   if (ctx.date !== undefined && !calendarDate(ctx.date)) return res.status(422).json({ detail: 'Choose a valid analysis date.' })
   if (ctx.region && !REGIONS.includes(String(ctx.region))) return res.status(422).json({ detail: 'Select a listed region or leave blank.' })
   if (typeof ctx.online === 'string') ctx.online = ctx.online === 'true'
-  const a = createAnalysis(user, String(req.body?.name ?? ''), ctx)
-  res.json(detail(a))
+  createDraft(req, res, user, String(req.body?.name ?? ''), ctx)
 })
 
 app.get('/api/analyses', (req, res) => {
@@ -1580,10 +1602,22 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
       (region && !consent(req.body.location_consent))) {
     return res.status(422).json({ detail: 'Remove optional details or consent to sharing them with the assigned officer.' })
   }
+  const package_type = String(req.body.package_type || 'Unknown')
+  const category = String(req.body.category || 'Unknown')
+  const origin = String(req.body.origin || 'unknown')
+  const sales_channel = String(req.body.sales_channel || 'unknown')
+  const claimed_exception = String(req.body.claimed_exception || '').trim()
+  if (!PACKAGES.includes(package_type) || !['Food','Beverages','Personal care','Household','Cosmetics','Electronics','Other','Unknown'].includes(category) ||
+      !['domestic','imported','unknown'].includes(origin) || !['online','offline','unknown'].includes(sales_channel) || claimed_exception.length > 120) {
+    return res.status(422).json({ detail: 'Check package type, category, origin, sales channel and exception.' })
+  }
+  const context = { package_type, category, origin, sales_channel, claimed_exception, region,
+    package: package_type, online: sales_channel === 'unknown' ? null : sales_channel === 'online',
+    exception: claimed_exception, mode: 'demo' }
   const fingerprint = crypto.createHash('sha256').update(imgs.map(f => crypto.createHash('sha256').update(f.buffer).digest('hex')).sort().join(':')).digest('hex')
   const requestId = String(req.body?.request_id || uid()).slice(0, 128)
   const key = `complaint:${user.id}:${requestId}`
-  const requestDigest = digest(JSON.stringify([fingerprint, product, issue, region, String(req.body?.contact || '')]))
+  const requestDigest = digest(JSON.stringify([fingerprint, product, issue, region, String(req.body?.contact || ''), context]))
   const previousId = db.uniqueRecords.get(key)
   const previous = previousId ? db.records.get(previousId) : undefined
   if (previous) {
@@ -1595,7 +1629,7 @@ app.post('/api/complaints', upload.array('images', 6), async (req, res) => {
   const officer = complaintOfficer(region)
   if (!officer) return res.status(503).json({ detail: 'No active inspector for this desk.' })
   try {
-    const a = createAnalysis(user, product, { category: 'Other', origin: 'unknown', mode: 'demo' }, 'complaint')
+    const a = createAnalysis(user, product, context, 'complaint')
     a.assigned_id = officer.id
     imgs.forEach((f, i) => attachImage(a, f.buffer, f.originalname, i === 0 ? 'front' : i === 1 ? 'back' : 'other'))
     const id = uid()

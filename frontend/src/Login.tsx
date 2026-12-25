@@ -74,6 +74,14 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
     try {
       const credentials=event?Object.fromEntries(new FormData(event.currentTarget)):
         role==='manufacturer'?{role,msme}:{role}
+      if(event){
+        const invalid=event.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+        if(invalid){
+          setError(invalid.name==='email'?'Enter a valid email address.':'Enter your password.')
+          invalid.focus()
+          return
+        }
+      }
       onLogin(await post<User>(role?'/demo':'/login',credentials))
     }catch(e){setError((e as Error).message)}
     finally{setBusy(false)}
@@ -160,21 +168,21 @@ export default function Login({onLogin,notice}:{onLogin:(u:User)=>void;notice:st
             <h2 id="signin-heading">Sign in with email</h2>
             <p className="muted">{selectedRole ? `Continuing as ${selectedRole}` : 'Access your saved inspections and reports.'}</p>
           </div>
-          <form onSubmit={e=>signIn(undefined,e)} className="stack">
+          <form noValidate onSubmit={e=>signIn(undefined,e)} className="stack">
             <label>Email address
               <span className="input-icon">
                 <Mail/>
-                <input ref={emailRef} name="email" type="email" required autoComplete="username" placeholder="name@company.com"/>
+                <input ref={emailRef} name="email" aria-describedby={error?'login-error':undefined} type="email" required autoComplete="username" placeholder="name@company.com"/>
               </span>
             </label>
             <label>Password
               <span className="input-icon">
                 <KeyRound/>
-                <input name="password" type={show?'text':'password'} autoComplete="current-password" required placeholder="Enter your password"/>
+                <input name="password" aria-describedby={error?'login-error':undefined} type={show?'text':'password'} autoComplete="current-password" required placeholder="Enter your password"/>
                 <button type="button" className="icon-btn" onClick={()=>setShow(!show)} aria-label={show?'Hide password':'Show password'}>{show?<EyeOff/>:<Eye/>}</button>
               </span>
             </label>
-            {error && <div role="alert" className="error">{error}</div>}
+            {error && <div id="login-error" role="alert" className="error">{error}</div>}
             <button className="btn primary" disabled={busy}>Sign in <ArrowRight/></button>
             {oidc && <a className="btn" href={apiUrl('/oidc')}><ShieldCheck/> Sign in with organisation</a>}
           </form>

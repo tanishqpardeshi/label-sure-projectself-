@@ -1,6 +1,6 @@
 ## LabelSure Development Reference
 
-SIH26034 — From Package Label to Proof
+LabelSure — From Package Label to Proof
 
 Consolidated requirements, feature catalogue, API blueprint and delivery checklist
 
@@ -8,18 +8,18 @@ Consolidated requirements, feature catalogue, API blueprint and delivery checkli
 | --- | --- |
 | Document ID | LS-DEV-001 |
 | Version / date | 1.0 draft • 24 December 2026 |
-| Team | 26_CODE CARTEL (Team ID 151977) |
+| Project | LabelSure |
 | Purpose | Working reference for API-first implementation; not a claim of completed features. |
-| Basis | SIH proposal deck, refreshed understanding v2, PRD v1.0 and SRS v1.0. |
+| Basis | Project proposal deck, refreshed understanding v2, PRD v1.0 and SRS v1.0. |
 
 ### How to use this reference
 
-Build P0 first: a single-product, multi-image upload-to-report pipeline with safe uncertainty handling. P1 closes the full SIH proposal; P2 adds optional enhancements not committed in the supplied sources. Feature IDs are new traceable development IDs; original requirement identifiers remain in the crosswalk.
+Build P0 first: a single-product, multi-image upload-to-report pipeline with safe uncertainty handling. P1 closes the full platform proposal; P2 adds optional enhancements not committed in the supplied sources. Feature IDs are new traceable development IDs; original requirement identifiers remain in the crosswalk.
 
 | Priority | Meaning |
 | --- | --- |
 | P0 — MVP | SRS Must requirements plus recommended controls necessary for a defensible demo. P0 Should items are identified explicitly. |
-| P1 — SIH expansion | Features shown in the submitted idea or understanding document but deferred in the PRD. |
+| P1 — Extended expansion | Features shown in the submitted idea or understanding document but deferred in the PRD. |
 | P2 — Optional | New recommendations; not original commitments. |
 
 ### Navigation
@@ -32,7 +32,7 @@ Important: this is a screening product, not an official certification, legal fin
 
 | Source | What it establishes | How to use |
 | --- | --- | --- |
-| D — SIH deck (6 pages) | Problem statement, proposed solution (p.2), five-part processing architecture (p.3), feasibility and impact (pp.4–5), references (p.6). | Full promised product vision. |
+| D — Proposal deck (6 pages) | Problem statement, proposed solution (p.2), five-part processing architecture (p.3), feasibility and impact (pp.4–5), references (p.6). | Full promised product vision. |
 | U — Refreshed Understanding v2 | Domain checklist §3, sample §4, module details §5, differentiators §6, risks and next steps §§9–10. | Feature discovery and intended behavior. |
 | P — PRD v1.0 | Users, MVP priorities/exclusions §§3–5, FRs §6, metrics/acceptance §§9–10, open decisions §15. | Product delivery boundary; draft pending review. |
 | S — SRS v1.0 | AUTH, FR, BR, VAL, ERR, SEC, PERF, AT, TBD IDs; data/interface requirements. | Testable MVP engineering baseline; draft pending review. |
@@ -237,7 +237,7 @@ Use a synthetic potato-chip label similar to the submission example: 120 g, ₹4
 
 Source alignment: D p.2–3; U §4.2–4.3, §5.4–5.5; P MVP-07–09; S FR-013–021, AUTH-01–06, SEC-07/10.
 
-## 11. P1: SIH expansion — scanning and integration
+## 11. P1: Extended platform expansion — scanning and integration
 
 | ID / committed feature | Behavior, dependency and acceptance |
 | --- | --- |
@@ -462,7 +462,7 @@ Source alignment: P §§9–10; S §§12–13. See source SRS for exact full wor
 | 0 — Align | Approve rule subset, context, language, thresholds, aggregation, auth, upload limits, data policy and stack. Collect labelled fixtures. |
 | 1 — Thin vertical slice | LS-01–03, 05, 07–10, 14–19, 23–27, 30/34/37. One real upload → OCR → verified rules → evidence-backed report. No mock-only success. |
 | 2 — Complete MVP | All remaining P0 features (LS-04/06/11–13/20–22/28–29/31–33/35–36); resolve Should/TBD decisions. Negative tests, PDF, security, history, benchmark. |
-| 3 — Full SIH expansion | LS-38–57: mobile, scripts, barcode, bulk, APIs, marketplace, JSON, nutrition, food rules, IoT/MPE, font, dashboards, geo, notifications, complaints, feedback. Run module-specific tests. |
+| 3 — Extended platform expansion | LS-38–57: mobile, scripts, barcode, bulk, APIs, marketplace, JSON, nutrition, food rules, IoT/MPE, font, dashboards, geo, notifications, complaints, feedback. Run module-specific tests. |
 | 4 — Optional refinement | LS-58–63 only after core and committed features meet acceptance gates; prioritise from usage evidence. |
 
 ### Open decisions to approve before coding dependent modules
@@ -484,8 +484,8 @@ The following four attachments were consolidated. Section and requirement identi
 
 | Code | Source and useful sections |
 | --- | --- |
-| D | 26_CODE CARTEL_PS34.pdf — six-page SIH idea submission; pp.2–3 solution/features/architecture, pp.4–5 feasibility/impact, p.6 references. |
-| U | SIH26034_Refreshed_Understanding_Document_v2(1).docx — §§3–6 domain checklist, sample, technical modules, differentiating features; §§9–12 risks/references/glossary. |
+| D | Project proposal deck (6 pages) — pp.2–3 solution/features/architecture, pp.4–5 feasibility/impact, p.6 references. |
+| U | Refreshed Understanding Document v2 — §§3–6 domain checklist, sample, technical modules, differentiating features; §§9–12 risks/references/glossary. |
 | P | LabelSure_PRD_v1.0(1).docx — LS-PRD-001 draft, 14 Nov 2026; §§3–6 roles, requirements; §§9–15 targets, acceptance, future scope and open decisions. |
 | S | LabelSure_SRS_v1.0(1).docx — LS-SRS-001 draft, 14 Nov 2026; §§2–14 explicit AUTH/FR/BR/VAL/ERR/SEC/PERF/AT/TBD IDs, data and interfaces. |
 

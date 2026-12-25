@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
@@ -11,7 +12,7 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
   fs.mkdirSync('.local', { recursive: true })
   const directory = fs.mkdtempSync(path.resolve('.local/node-http-'))
   const env = { ...process.env, LABELSURE_NODE_DATA: directory, LABELSURE_DEMO: '0', LABELSURE_STORAGE: 'local', NODE_ENV: 'test' }
-  const password = 'synthetic-test-password-only'
+  const password = crypto.randomBytes(16).toString('hex')
   for (const [email, role] of [['maker@test.invalid', 'manufacturer'], ['other@test.invalid', 'manufacturer'], ['consumer@test.invalid', 'consumer'], ['other-consumer@test.invalid', 'consumer'], ['supervisor@test.invalid', 'inspector'], ['officer@test.invalid', 'inspector'], ['admin@test.invalid', 'maintainer'], ['reviewer@test.invalid', 'maintainer']]) {
     const provision = spawnSync(process.execPath, ['scripts/node-account.ts'], { env, input: JSON.stringify({ email, role, password }), encoding: 'utf8' })
     assert.equal(provision.status, 0, provision.stderr)
@@ -144,6 +145,9 @@ test('Node HTTP upload, permissions, complaint transitions and restart persisten
     assert.ok(contents.text.includes('120 g'))
     assert.ok(contents.text.includes('India reference checklist'))
     assert.ok(contents.images > 0)
+    if (process.env.LABELSURE_TEST_PDF_DIR) {
+      fs.writeFileSync(path.join(process.env.LABELSURE_TEST_PDF_DIR, 'report.pdf'), pdfBytes, { mode: 0o600 })
+    }
 
     const batch = new FormData()
     batch.append('manifest', new Blob(['product_key,images\nok,x.png\nbad,x.png|x.png']), 'batch.csv')

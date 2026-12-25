@@ -91,7 +91,7 @@ Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`
 
 ---
 
-## P1 Features — SIH Expansion (`LS-38`–`LS-57`)
+## P1 Features — Extended Platform Expansion (`LS-38`–`LS-57`)
 
 | ID | Feature | Priority | Existing Code Paths | API Endpoints | Tests | Status | Gaps / Notes |
 |---|---|---|---|---|---|---|---|
