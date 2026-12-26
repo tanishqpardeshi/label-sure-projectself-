@@ -33,12 +33,12 @@ flowchart TD
 
 | Prompt | Current state | Lead role | Completion evidence |
 |---|---|---|---|
-| 0 | Reconciled 1a074b0 | Developer | Branch, commit, tracked changes and test evidence |
-| 1 | Partial | Researcher and legal reviewer | Dated source register and unresolved questions |
-| 2 | Revision pinned, files unverified | Data lead | Audited manifest, independent splits and transcripts |
+| 0 | Reconciled `e2efa6d` (PR #4 merged) | Developer | Branch, commit, tracked changes and CI `51923969740` |
+| 1 | Partial (`43/45` verified, `2/45` identified) | Researcher and legal reviewer | Dated source register and unresolved questions |
+| 2 | Revision pinned, files unverified (`0/50` real) | Data lead | Audited manifest, independent splits and transcripts |
 | 3 | Scope regressions tested, partial | Backend developer | Mapping and automated decision tests |
 | 4 | Harness unit tested, no real run | ML developer | Per-field comparison on unseen photos |
-| 5 | Mixed draft tested, PDF parity pending | UI and backend developers | Same evidence in scan, saved analysis and PDF |
+| 5 | Verified on synthetic two-panel (`Rs. 0.50/g`); literal `₹ 0.50/g` safely `Unverified` | UI and backend developers | Same evidence in scan, saved analysis, sandbox, rescan, PDF and FastAPI admin parity |
 | 6 | Offline comparisons tested, monitor off | Maintainer | Simulated amendment and rollback audit |
 | 7 | Blocked for production | Release lead | Scope, approvals, blockers and reproducible results |
 
@@ -185,3 +185,29 @@ Review sequence — confirm original Gazette and supersession dates, select chan
 No change to legal counters or real photos. UI and PDF were tested separately. The PDF fixture tests rendering, not end-to-end data transfer. Treat the chart above as historical evidence tied to each SHA. Only documentation follows the last tested code in this handoff.
 
 **Resume Prompt 5** — on feature/inspection-evidence, verify branch tip and CI. Read AGENTS.md and this chart. Run the two-panel case in a disposable full stack with ₹40, 120 g, ₹0.50/g and a cropped contact panel. Verify saved demo findings, evidence geometry, PDF, linked rescan, reload and user isolation. Preserve draft exclusion. Test upgraded databases with pre-existing draft IDs. Record evidence and remaining blockers. Keep monitoring off and legal rules inactive. Do not merge or deploy.
+
+### Phase 5.6 · FastAPI admin parity and Prompt 5 full-stack verification · 26 December 2026
+
+- **PR #4 (`feature/inspection-evidence` @ `ce097a1` → `main`)**: **MERGED** via regular merge commit **`e2efa6dcafc4a28beafe482405825235dd44039e`** (`pull_request` CI `51923628370` success, post-merge `main` CI `51923969740` success). Source branch `feature/inspection-evidence` preserved.
+- **Branch**: `feature/phase-5-6-fastapi-parity` synchronized with `main` (`e2efa6d`). Added [`backend/admin_api.py`](../backend/admin_api.py), mounted in [`backend/main.py`](../backend/main.py), and added [`tests/test_admin_api.py`](../tests/test_admin_api.py) (`4/4` passing) for maintainer-only `/api/users`, `/api/audit`, and `/api/privacy` parity matching `server/admin.ts` (zero schema changes required; Alembic round-trip `a9f3e2c1b4d8 → 755cb25bbd57 → a9f3e2c1b4d8` verified on disposable SQLite).
+- **Prompt 5 Full-Stack Two-Panel (`MRP: ₹ 40.00`, `Net quantity: 120 g`, printed `Unit price: Rs. 0.50/g`, cropped contact panel) on live Docker Compose (FastAPI + Worker + PostgreSQL 16 + Chainguard MinIO + Tesseract `eng+hin` + ReportLab PDF)**:
+  - **Extraction & geometry**: `mrp='40.00' INR` (`0.9253`), `net_quantity='120' g` (`0.9013`), `unit_price='0.50' INR/g` (`0.9136`), normalized `[x, y, w, h]` regions in `[0, 1]`, `consumer_contact` absent (genuinely cropped).
+  - **Decimal check**: `Decimal('40.00') / Decimal('120')` (`ROUND_HALF_UP`) = `₹0.33/g` vs printed `₹0.50/g`.
+  - **Draft Sandbox**: `mode=draft_simulation`, `overall_outcome="No approved applicable rules"`, `approved_applicable_count=0`, `R-04 = Warning` (printed USP differs from calculated value), `R-09 = Unverified` (missing readable `consumer_contact`) appearing together. Also verified low-confidence safety gate (`net_quantity` at `0.8494 < 0.85` stayed `Unverified`).
+  - **PDF parity & draft exclusion**: `65,784` B, `5` pages; contains `40.00`, `120`, `0.50`; excludes draft-only computed `0.33` and `DRAFT REGULATORY SIMULATION`.
+  - **Reload, rescan & isolation**: `report.json` reload identical; linked rescan (`parent_id`) read `unit_price='0.33'` and `consumer_contact='care@labelsure.test 1800-000-0000'` without mutating original snapshot; FastAPI-provisioned peer received `404` on `5/5` endpoints and `401` immediately after `PATCH /api/users/{id}` (`active=false`); live `DELETE /api/privacy/{id}` returned `200 {"deleted":1,"cleanup":"confirmed"}` on all 3 synthetic Prompt 5 scans.
+  - **Honest literal `₹ 0.50/g` OCR finding**: On `Unit price: ₹ 0.50/g`, Tesseract misread `₹` as `=` (`NotoSans 34px`/`DejaVuSans 36px`) or `रे` (`DejaVuSans 34px`), safely yielding `value=''` (`Unverified`, `'Check the printed price, currency and unit.'`) because NCC rupee glyph recheck in `backend/vision.py` is currently scoped to `mrp` only. Default OCR engine unchanged.
+- **Playwright live FastAPI admin UI**: `#users`, `#audit`, `#privacy` loaded cleanly on desktop (`1280×800`) and mobile (`360×780`) with `overflow=False` and zero errors after sign-in (`401 /api/me` pre-login expected).
+- **Full verification (`scripts/verify.sh` + `ruff check backend tests benchmarks` + `npm run check`)**: `243` Python (`2` httpx2 warnings) both host & Docker `labelsure:test`, `24` Node, `4/4` `test_engine_candidates.py`, `browser_suite.py`, `pilot_browser.py`, `review_browser.py`, `benchmark.py` (`30/30`, `120/120` denials, `upload p95=1.322s`, `processing p95=2.094s`, `report p95=0.260s`), `confidentiality.py` **`0` matches** (`244` tracked files, `39` build, `1` PDF, `23` raster images).
+
+| Cumulative Area | Status | Notes |
+|---|---|---|
+| Branch consolidation (PR #2, #3, #4) | Complete | `main` protected at `e2efa6d`; all source branches preserved |
+| FastAPI admin parity (`/api/users`, `/api/audit`, `/api/privacy`) | Complete (PR pending review) | `feature/phase-5-6-fastapi-parity`; `4/4` unit tests + live PG/MinIO/Playwright |
+| Draft compliance engine (`R-01`–`R-13`) & sandbox | Technically tested (`0/45` approved) | `13/13` drafts inactive; `43/45` verified, `2/45` identified |
+| Prompt 5 multi-panel evidence & PDF parity | Verified (synthetic) | `Rs. 0.50/g` full E2E pass; literal `₹ 0.50/g` safely `Unverified` |
+| Real commercial package photos | Pending (`0/50`) | Required for real-world OCR benchmarks & calibration |
+| Production readiness (TLS, OIDC, SigNoz, backup drill, legal pack) | Blocked | Not ready for production or legal enforcement |
+
+**Next executable prompt** — Review and merge the `feature/phase-5-6-fastapi-parity` PR after CI succeeds. Then obtain qualified legal review for `docs/LEGAL_REVIEW.csv` (starting with `PC-04`, `KL-01`, and the 2026–2027 amendment queue) and authorized real commercial package photographs (`50` products / `~150` images) to run Prompt 2 & Prompt 4 paired OCR evaluation (including extending NCC rupee glyph recheck to `unit_price` if real photos warrant it). Keep monitoring off and all legal drafts inactive.
+

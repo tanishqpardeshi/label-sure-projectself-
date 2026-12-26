@@ -37,3 +37,10 @@ Verified — independently reviewed replacements and withdrawals retire the sele
 26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.
 
 26 Dec · 17a69eb passed Actions 51922199448. [Updated evidence and amendment queue](INSPECTION_TRACKER.md#checkpoint-log). Prompt 5 remains partial.
+
+## 26 December 2026 · Phase 5.6 FastAPI Admin Parity & Prompt 5
+- Merged **PR #4** (`feature/inspection-evidence` → `main` @ `e2efa6dcafc4a28beafe482405825235dd44039e`; CI `51923628370` & post-merge `51923969740` success).
+- Implemented FastAPI maintainer-only `/api/users`, `/api/audit`, `/api/privacy` parity (`backend/admin_api.py`, mounted in `backend/main.py`, `tests/test_admin_api.py` `4/4`). No schema migration needed (`a9f3e2c1b4d8 → 755cb25bbd57 → a9f3e2c1b4d8` round-trip verified).
+- Verified Prompt 5 two-panel synthetic case end-to-end on Docker Compose (PostgreSQL 16, MinIO, worker, Tesseract `eng+hin`, ReportLab PDF), literal `₹ 0.50/g` honesty (`Unverified`), linked rescan immutability, peer `404` isolation, session revocation (`401`), live privacy deletion (`200 confirmed`), and Playwright `#users`/`#audit`/`#privacy` (`desktop` & `360px` mobile, zero overflow).
+- Fresh `scripts/verify.sh` + `ruff check backend tests benchmarks` + `npm run check`: **243/243** Python (host & Docker `labelsure:test`, 2 httpx2 warnings), **24/24** Node, **4/4** `test_engine_candidates.py`, **30/30** concurrent scans (`120/120` denials), **0** confidentiality matches in `244` tracked files. See [INSPECTION_TRACKER.md](INSPECTION_TRACKER.md#checkpoint-log).
+
