@@ -1,3 +1,9 @@
+## Phase 6.4 review safeguards · 26 Dec 2026
+
+Follow-up on PR #8 after 34853ff. DatasetReview now records corrected values separately from OCR. The API checks source availability, evidence and prior review timestamps, saves earlier revisions locally and validates retained states on partial edits. Run tests/test_phase6_3.py and check [PR verification](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) before integration.
+
+Next prompt — preserve local edits, fetch the reviewed PR tip and reconcile the private cache with the manifest. Count usable panels by split, skip frozen data, and pre-annotate only eligible missing development records. Check the dashboard against actual images. Map corrected_values to reviewed normalized fields before benchmarking. Do not auto-verify or change production defaults. Last reported 418 usable, 132 pre-annotated, 0 human-verified, 0/45 approved. Local counts unverified here.
+
 ## 26 Dec 2026 · Phase 6.3 Evidence Quality, Annotation UI, Expansion & OCR Profiling
 
 - **PR #7 fixed & merged (`57c4d09` → `main` @ `c69ef28`)**: 4-state `origin_context` (`890*` ≠ domestic proof; `importer: CONTEXT_REQUIRED: 49`) + 8-state evidence matrix (`CONFIRMED_MISSING: 0`). Active branch: **`feature/phase-6-3-evidence-quality-ocr`**.

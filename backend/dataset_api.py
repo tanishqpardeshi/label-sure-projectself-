@@ -547,6 +547,7 @@ def _load_open_pilot_items() -> list[dict]:
                 "complete_panel_coverage": bool(rev.get("complete_panel_coverage", False)),
                 "verification_status": rev.get("verification_status", "PENDING_HUMAN_VERIFICATION"),
                 "notes": rev.get("notes", ""),
+                "corrected_values": rev.get("corrected_values", {}),
                 "updated_at": rev.get("updated_at"),
                 "updated_by": rev.get("updated_by"),
                 "local_path": rel,
@@ -557,6 +558,8 @@ def _load_open_pilot_items() -> list[dict]:
 
 class ReviewUpdateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    expected_updated_at: str | None = None
+    corrected_values: dict[str, str] | None = None
     edited_transcript: str | None = Field(default=None, max_length=20000)
     extracted_fields: list[dict] | None = None
     origin_context: OriginContext | None = None
@@ -745,28 +748,52 @@ def save_open_pilot_review(image_id: str, body: ReviewUpdateBody, actor: AdminUs
     if entry.get("split") == "test" and entry.get("frozen") is True:
         raise HTTPException(409, "Frozen test records cannot be modified.")
 
-    field_states = body.field_states or {}
-    if any(st == "CONFIRMED_MISSING" for st in field_states.values()):
-        if not (body.complete_panel_coverage and body.verification_status == "VERIFIED_BY_HUMAN"):
-            raise HTTPException(
-                422,
-                "CONFIRMED_MISSING requires complete_panel_coverage=true and VERIFIED_BY_HUMAN.",
-            )
-
     state = _load_review_state()
     prev = state.setdefault("reviews", {}).get(image_id, {})
+    if prev.get("updated_at") != body.expected_updated_at:
+        raise HTTPException(409, "Review changed. Reload before saving.")
+    field_states = body.field_states if body.field_states is not None else prev.get("field_states", {})
+    values = body.corrected_values if body.corrected_values is not None else prev.get("corrected_values", {})
+    if any(not key.strip() or not value.strip() or len(value) > 2000 for key, value in values.items()):
+        raise HTTPException(422, "Provide a field name and a nonempty value.")
+    verified = body.verification_status == "VERIFIED_BY_HUMAN"
+    transcript = body.edited_transcript if body.edited_transcript is not None else prev.get("edited_transcript")
+    if verified:
+        root = (_OPEN_DATASETS_ROOT / "openfoodfacts_images" / "images").resolve()
+        panel = (Path(__file__).resolve().parent.parent / (entry.get("local_path") or "")).resolve()
+        if not panel.is_relative_to(root) or not panel.is_file():
+            raise HTTPException(422, "A local source image is required for verification.")
+        if not field_states or not ((transcript or "").strip() or body.notes.strip()):
+            raise HTTPException(422, "Review a field and provide a transcript or a reason.")
+        if "DETECTED" in field_states.values() and not (transcript or "").strip():
+            raise HTTPException(422, "Transcribe the detected text before verification.")
+    for key, status in field_states.items():
+        if status in {"CONFIRMED_MISSING", "NOT_APPLICABLE"}:
+            if not verified or not body.notes.strip() or key in values:
+                raise HTTPException(422, "Exclusions require human review, a reason and no conflicting value.")
+            if status == "CONFIRMED_MISSING" and not body.complete_panel_coverage:
+                raise HTTPException(422, "Confirm all panels before marking a field missing.")
+            if status == "NOT_APPLICABLE" and key == "importer" and (
+                body.origin_context or prev.get("origin_context")
+            ) != "DOMESTIC_CONFIRMED":
+                raise HTTPException(422, "Confirm domestic origin before excluding the importer.")
+    if any(field_states.get(key) != "DETECTED" for key in values):
+        raise HTTPException(422, "Mark corrected fields DETECTED or clear their values.")
     updated = {
         "image_id": image_id,
         "edited_transcript": body.edited_transcript if body.edited_transcript is not None else prev.get("edited_transcript"),
         "extracted_fields": body.extracted_fields if body.extracted_fields is not None else prev.get("extracted_fields"),
         "origin_context": body.origin_context or prev.get("origin_context", "UNKNOWN"),
-        "field_states": field_states if body.field_states is not None else prev.get("field_states", {}),
+        "field_states": field_states,
+        "corrected_values": values,
         "complete_panel_coverage": bool(body.complete_panel_coverage),
         "verification_status": body.verification_status,
         "notes": body.notes,
         "updated_at": datetime.now(UTC).isoformat(),
         "updated_by": actor.email,
     }
+    if prev:
+        state.setdefault("history", {}).setdefault(image_id, []).append(prev)
     state["reviews"][image_id] = updated
     _save_review_state(state)
     return updated

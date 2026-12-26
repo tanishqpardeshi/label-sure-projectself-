@@ -200,3 +200,25 @@ def test_ocr_experimental_flags_opt_in(monkeypatch) -> None:
     assert r2["image_id"] == "img-2"
     vision._OCR_RESULT_CACHE.clear()
 
+
+
+def test_review_integrity_and_revision_control(client, login, tmp_path, monkeypatch):
+    _setup_open_pilot(tmp_path, monkeypatch)
+    login("maintainer")
+    url = "/api/dataset/review/off-8901000000001-1"
+    verified = {"verification_status": "VERIFIED_BY_HUMAN"}
+    assert client.put(url, json=verified).status_code == 422
+    data = dict(verified, edited_transcript="Rs 45", notes="All sides reviewed",
+                complete_panel_coverage=True, corrected_values={"mrp": "45 INR"},
+                field_states={"mrp": "DETECTED", "batch": "CONFIRMED_MISSING"})
+    first = client.put(url, json=data)
+    assert first.status_code == 200, first.text
+    assert client.put(url, json=data).status_code == 409
+    revision = first.json()["updated_at"]
+    assert client.put(url, json={"expected_updated_at": revision}).status_code == 422
+    data.update(expected_updated_at=revision, corrected_values={"batch": "ABC"})
+    assert client.put(url, json=data).status_code == 422
+    data.update(corrected_values={"mrp": "45.00 INR"})
+    assert client.put(url, json=data).status_code == 200
+    rows = client.get("/api/dataset/review/export").json()["entries"]
+    assert any(r["corrected_values"] == {"mrp": "45.00 INR"} for r in rows)

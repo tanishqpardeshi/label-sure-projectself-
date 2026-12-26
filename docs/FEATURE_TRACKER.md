@@ -1,3 +1,9 @@
+## Phase 6.4 review safeguards · 26 Dec 2026
+
+Follow-up on PR #8 after 34853ff. DatasetReview now records corrected values separately from OCR. The API checks source availability, evidence and prior review timestamps, saves earlier revisions locally and validates retained states on partial edits. Run tests/test_phase6_3.py and check [PR verification](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) before integration.
+
+Next prompt — preserve local edits, fetch the reviewed PR tip and reconcile the private cache with the manifest. Count usable panels by split, skip frozen data, and pre-annotate only eligible missing development records. Check the dashboard against actual images. Map corrected_values to reviewed normalized fields before benchmarking. Do not auto-verify or change production defaults. Last reported 418 usable, 132 pre-annotated, 0 human-verified, 0/45 approved. Local counts unverified here.
+
 ## 26 Dec 2026 · Phase 6.1 collection review
 
 PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.

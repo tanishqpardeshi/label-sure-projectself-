@@ -44,6 +44,7 @@ type ReviewRecord = {
   script: string
   quality: { width?: number; height?: number; quality_score?: number; issues?: string[] }
   origin_context: OriginContext
+  corrected_values?: Record<string, string>
   field_states: Record<string, EvidenceState>
   complete_panel_coverage: boolean
   verification_status: 'PENDING_HUMAN_VERIFICATION' | 'VERIFIED_BY_HUMAN' | 'NEEDS_RECHECK'
@@ -89,6 +90,10 @@ const TRACKED_FIELDS = [
   'expiry_date',
   'batch',
   'consumer_care',
+  'best_before',
+  'barcode',
+  'ingredients',
+  'nutrition_information',
 ]
 
 export default function DatasetReview() {
@@ -109,6 +114,7 @@ export default function DatasetReview() {
 
   const [transcript, setTranscript] = useState('')
   const [originCtx, setOriginCtx] = useState<OriginContext>('UNKNOWN')
+  const [values, setValues] = useState<Record<string, string>>({})
   const [fieldStates, setFieldStates] = useState<Record<string, EvidenceState>>({})
   const [completeCov, setCompleteCov] = useState(false)
   const [verifyStatus, setVerifyStatus] = useState<ReviewRecord['verification_status']>('PENDING_HUMAN_VERIFICATION')
@@ -143,7 +149,8 @@ export default function DatasetReview() {
 
   useEffect(() => {
     if (!active) return
-    setTranscript(active.edited_transcript || active.raw_text || '')
+    setValues(active.corrected_values ?? {})
+    setTranscript(active.edited_transcript ?? active.raw_text ?? '')
     setOriginCtx(active.origin_context || 'UNKNOWN')
     setFieldStates(active.field_states || {})
     setCompleteCov(Boolean(active.complete_panel_coverage))
@@ -189,6 +196,8 @@ export default function DatasetReview() {
           edited_transcript: transcript,
           origin_context: originCtx,
           field_states: fieldStates,
+          expected_updated_at: active.updated_at ?? null,
+          corrected_values: Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim())),
           complete_panel_coverage: completeCov,
           verification_status: verifyStatus,
           notes,
@@ -380,8 +389,15 @@ export default function DatasetReview() {
             </label>
             <div style={{ maxHeight: 200, overflowY: 'auto', display: 'grid', gap: 6 }}>
               {TRACKED_FIELDS.map(f => (
-                <div key={f} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                  <span>{f}</span>
+                <div key={f} style={{ display: 'grid', gap: 5, fontSize: 12, marginBottom: 10 }}>
+                  <strong>{f.replace(/_/g, ' ')}</strong>
+                  <input aria-label={'Corrected ' + f} placeholder="Reviewed value including unit, if visible"
+                    disabled={active.frozen || active.source !== 'open_pilot'} value={values[f] ?? ''}
+                    onChange={e => {
+                      const value = e.target.value
+                      setValues(prev => ({ ...prev, [f]: value }))
+                      if (value.trim()) setFieldStates(prev => ({ ...prev, [f]: 'DETECTED' }))
+                    }} />
                   <select aria-label={`Evidence state for ${f}`} value={fieldStates[f] || ''} disabled={active.frozen}
                     onChange={e => {
                       const val = e.target.value as EvidenceState | ''
