@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LabelSure Four-Layer OCR & Compliance Ground Truth Record",
+  "description": "Separates detection boxes, human-verified OCR transcripts, normalized field values, and expected compliance outcomes so bounding boxes are never treated as OCR text or legal verdicts.",
+  "type": "object",
+  "required": [
+    "record_id",
+    "product_id",
+    "image_path",
+    "side",
+    "category",
+    "languages",
+    "source_type",
+    "image_rights",
+    "split_lock",
+    "detection_boxes",
+    "ocr_transcripts",
+    "normalized_fields",
+    "expected_compliance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "record_id": { "type": "string", "minLength": 1 },
+    "product_id": { "type": "string", "minLength": 1 },
+    "image_path": { "type": "string", "minLength": 1 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "dhash": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+    "side": { "enum": ["Front", "Back", "Left", "Right", "Top", "Bottom", "Side", "Other"] },
+    "category": {
+      "enum": ["snacks", "biscuits", "dairy", "beverages", "cosmetics", "grocery", "household", "imported"]
+    },
+    "languages": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "clean",
+          "curved",
+          "glare",
+          "reflection",
+          "low_light",
+          "blurry",
+          "small_print",
+          "rotated",
+          "skewed",
+          "partial",
+          "dot_matrix_stamp",
+          "rupee_glyph",
+          "rs_prefix",
+          "inr_prefix"
+        ]
+      }
+    },
+    "source_type": { "enum": ["real", "synthetic", "challenging"] },
+    "image_rights": {
+      "type": "object",
+      "required": ["authorized", "redistribution_allowed", "provenance_status"],
+      "properties": {
+        "authorized": { "type": "boolean" },
+        "redistribution_allowed": { "type": "boolean" },
+        "provenance_status": {
+          "enum": ["TEAM_CAPTURED_AUTHORIZED", "LICENSED_THIRD_PARTY", "UNRESOLVED_IMAGE_RIGHTS", "SYNTHETIC_GENERATED"]
+        },
+        "source_reference": { "type": "string" }
+      }
+    },
+    "split_lock": {
+      "type": "object",
+      "required": ["split", "frozen"],
+      "properties": {
+        "split": { "enum": ["dev", "calibration", "test"] },
+        "frozen": { "type": "boolean" },
+        "group_key": { "type": "string" }
+      }
+    },
+    "detection_boxes": {
+      "description": "Layer 1: Geometry only (never treated as OCR transcripts).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["class_name", "format", "coords"],
+        "properties": {
+          "class_name": { "type": "string" },
+          "format": { "enum": ["obb_norm_8", "xywh_norm_4"] },
+          "coords": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+        }
+      }
+    },
+    "ocr_transcripts": {
+      "description": "Layer 2: Human-verified verbatim text printed inside each region.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["field_key", "raw_text", "script", "verified_by_human", "legible"],
+        "properties": {
+          "field_key": { "type": "string" },
+          "raw_text": { "type": "string" },
+          "script": { "enum": ["latin", "devanagari", "mixed", "other"] },
+          "verified_by_human": { "type": "boolean" },
+          "legible": { "type": "boolean" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "normalized_fields": {
+      "description": "Layer 3: Canonical machine-comparable values derived from verified transcripts.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["value", "unit", "present"],
+        "properties": {
+          "value": { "type": "string" },
+          "unit": { "type": "string" },
+          "present": { "type": "boolean" },
+          "ambiguous": { "type": "boolean" }
+        }
+      }
+    },
+    "expected_compliance": {
+      "description": "Layer 4: Separate screening/rule expectations (requires legal approval for statutory rules).",
+      "type": "object",
+      "required": ["rule_pack_status", "expectations"],
+      "properties": {
+        "rule_pack_status": { "enum": ["SYNTHETIC_DEMO", "DRAFT_SANDBOX_ONLY", "APPROVED_ACTIVE"] },
+        "expectations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rule_id", "expected_status", "requires_human_review"],
+            "properties": {
+              "rule_id": { "type": "string" },
+              "expected_status": { "enum": ["PASS", "FAIL", "WARNING", "UNVERIFIED", "NOT_APPLICABLE", "EXEMPT"] },
+              "requires_human_review": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
