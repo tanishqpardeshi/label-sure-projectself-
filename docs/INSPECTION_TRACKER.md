@@ -1,3 +1,14 @@
+## Phase 6.4 · Paired development benchmark · 26 Dec 2026
+
+| Checkpoint | Evidence | Pending |
+| --- | --- | --- |
+| 22edf7a | 275 Python and 24 Node tests passed | Independent review of private images |
+| [PR #8](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) paired scoring | 7 synthetic tests passed locally | CI and real paired evaluation |
+
+Next prompt — reconcile the private manifest and review export. Save the dashboard export privately as .local/reviews.json. Run `python -m benchmarks.engine_disagreement --limit 418` with both engines available, then `python -m benchmarks.metrology_metrics .local/reviews.json .local/open_datasets/_engine_disagreement_dev.json`. Record paired counts, exclusions and per-field results. Keep images and exports private. Stop at NOT_EVALUATED if no verified matches exist.
+
+Only human-corrected DETECTED development fields for MRP, net quantity and FSSAI digits count. This selected sample cannot measure population accuracy, missing declarations or licence validity. Frozen tests, training, production defaults and legal approvals remain untouched. The separate licence parser comparison remains pending.
+
 ## Phase 6.4 · OCR review experiment · 26 Dec 2026
 
 After b439739 (271 Python, 24 Node passed), four local synthetic checks passed with python -m unittest discover -s tests -p test_licence_review.py. [FSSAI research](FSSAI_VERIFICATION_RESEARCH.md) documents the experimental parser and R-12 registry evidence. No live lookup or default OCR change. Check [PR #8 CI](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) for the latest run.

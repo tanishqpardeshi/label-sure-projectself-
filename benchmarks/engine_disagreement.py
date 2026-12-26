@@ -128,7 +128,7 @@ def _worker_run(engine: str, image_paths: list[dict[str, str]], max_side: int) -
                     "line_count": len(lines),
                     "mean_confidence": round(sum(confs) / len(confs), 3) if confs else None,
                     "extracted_fields": [
-                        {"key": f.get("key"), "value": f.get("value"), "raw": f.get("raw")}
+                        {k: f.get(k) for k in ("key", "value", "raw", "unit", "confidence", "issue")}
                         for f in fields
                     ],
                     "text_preview": " ".join(ln.get("text", "") for ln in lines)[:260],
@@ -182,7 +182,8 @@ def run_comparison(
     dev_items = [
         {"image_id": e["image_id"], "path": str(REPO_ROOT / e["local_path"])}
         for e in manifest.get("entries", [])
-        if e.get("split") == "dev" and not e.get("frozen") and (REPO_ROOT / e["local_path"]).is_file()
+        if e.get("split") == "dev" and e.get("frozen") is False
+        and not e.get("exclude_from_tuning") and (REPO_ROOT / e["local_path"]).is_file()
     ][:limit]
     if not dev_items:
         raise RuntimeError("No non-frozen dev-split images available for comparison.")
@@ -224,7 +225,7 @@ def run_comparison(
         "images_compared": len(dev_items),
         "max_side": max_side,
         "accuracy_reported": False,
-        "accuracy_note": "No independently human-verified labels exist for these images; agreement is NOT ground truth.",
+        "accuracy_note": "Agreement is not ground truth. Score independently reviewed corrections separately.",
         "paddle_available": paddle_res is not None,
         "paddle_error": paddle_error,
         "mean_latency_ms": {
