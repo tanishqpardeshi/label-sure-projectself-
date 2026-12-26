@@ -502,11 +502,57 @@ def _read(lines):
             yield _candidate(key, value, line)
 
 
-def extract(results: list[dict]) -> list[dict]:
+_LICENCE_LABEL = r"lic(?:en[cs]e)?\.?\s*(?:no\.?|number)?\s*[:#-]?\s*"
+_LICENCE_NUMBER = r"(?P<number>[0-9](?:[ -]?[0-9]){13})"
+_LICENCE_HEADER = r"(?P<header>fssai|fssat)\s*[:#-]?\s*"
+_INLINE_LICENCE = re.compile(_LICENCE_HEADER + _LICENCE_LABEL + _LICENCE_NUMBER, re.I)
+_SPLIT_LICENCE = re.compile(_LICENCE_LABEL + _LICENCE_NUMBER, re.I)
+
+
+def _review_lines(lines):
+    """Experimental review path. Never pair regions from different panels."""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        text = line["text"].strip()
+        header = re.fullmatch(_LICENCE_HEADER, text, re.I)
+        match = _INLINE_LICENCE.fullmatch(text)
+        if header and i < len(lines) and line.get("image_id") == lines[i].get("image_id"):
+            match = _SPLIT_LICENCE.fullmatch(lines[i]["text"].strip())
+        if not match:
+            yield line
+            continue
+        parts = [line]
+        if header:
+            parts.append(lines[i])
+            i += 1
+        scores = [part.get("confidence") for part in parts]
+        yield {
+            **line,
+            "text": "FSSAI: " + match["number"],
+            "confidence": None if None in scores else min(scores),
+            "_licence_regions": parts,
+            "_ambiguous_header": (header or match)["header"].lower() != "fssai",
+        }
+
+
+def extract(results: list[dict], *, review_licences: bool = False) -> list[dict]:
     """Merge equivalent readings across panels and preserve distinct candidates."""
     grouped = {}
     for result in results:
-        for item in _read(result["lines"]):
+        lines = result["lines"]
+        if review_licences:
+            lines = list(_review_lines(lines))
+        evidence = {line["id"]: line for line in lines if "_licence_regions" in line}
+        for item in _read(lines):
+            region = evidence.get(item["region_ids"][0])
+            if region and item["key"] == "fssai":
+                parts = region["_licence_regions"]
+                item["raw"] = "\n".join(part["text"] for part in parts)
+                item["region_ids"] = [part["id"] for part in parts]
+                if region["_ambiguous_header"] or len(parts) > 1:
+                    item["issue"] = "Confirm the licence label and number against the original panel."
             key, value, unit = item["key"], item["value"], item["unit"]
             normalized = (
                 Decimal(value) if unit and value else (value or item["raw"]).casefold()

@@ -1,3 +1,9 @@
+## Phase 6.4 · OCR review experiment · 26 Dec 2026
+
+After b439739 (271 Python, 24 Node passed), four local synthetic checks passed with python -m unittest discover -s tests -p test_licence_review.py. [FSSAI research](FSSAI_VERIFICATION_RESEARCH.md) documents the experimental parser and R-12 registry evidence. No live lookup or default OCR change. Check [PR #8 CI](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) for the latest run.
+
+Next prompt — reconcile private cache and manifest, human-review eligible development panels, then compare default and experimental licence extraction on those identical panels. Keep frozen test records excluded. No real accuracy claim, training or activation.
+
 ## Phase 6.4 review safeguards · 26 Dec 2026
 
 Follow-up on PR #8 after 34853ff. DatasetReview now records corrected values separately from OCR. The API checks source availability, evidence and prior review timestamps, saves earlier revisions locally and validates retained states on partial edits. Run tests/test_phase6_3.py and check [PR verification](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) before integration.

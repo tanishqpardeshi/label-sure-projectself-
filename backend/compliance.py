@@ -883,11 +883,12 @@ def _evaluate_operator(
     if op == "food_specific_fssai":
         lic = re.sub(r"[\s-]", "", str(by_key["fssai"].get("value") or ""))
         ing = str(by_key["ingredients"].get("value") or "").strip()
+        evidence = {"registry_status": "UNVERIFIED", "registry_lookup_performed": False}
         if not _FSSAI_RE.fullmatch(lic):
-            return "Warning", "FSSAI licence number does not match the 14-digit numeric format.", {"format_valid": False}
+            return "Warning", "FSSAI licence number does not match the 14-digit numeric format.", {**evidence, "format_valid": False}
         if not ing:
-            return "Warning", "Ingredients list is empty.", {"format_valid": True}
-        return "Pass", "14-digit FSSAI licence format and ingredients text present (active registry status not checked offline).", {"format_valid": True}
+            return "Warning", "Ingredients list is empty.", {**evidence, "format_valid": True}
+        return "Pass", "14-digit FSSAI licence format and ingredients text present (active registry status not checked offline).", {**evidence, "format_valid": True}
 
     if op == "hardware_mpe":
         if not hardware:
