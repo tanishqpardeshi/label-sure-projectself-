@@ -31,3 +31,5 @@ Verified — independently reviewed replacements and withdrawals retire the sele
 [Inspection work log](INSPECTION_TRACKER.md#checkpoint-log) continues Phase 5. The Phase 3 blocker list predates the deployment readiness update. Keep the Express and FastAPI parity work separate.
 
 26 Dec · [Draft scope tests and source queue](INSPECTION_TRACKER.md#checkpoint-log) follow 57359d3. Next run the dataset audit and benchmark harness.
+
+26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.

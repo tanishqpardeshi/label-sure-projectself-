@@ -1,8 +1,12 @@
 """Offline draft checks. No publication or persistent state."""
+import tempfile
 import unittest
 from collections import Counter
+from datetime import date
+from pathlib import Path
 
 from backend import compliance as c
+from backend.source_watch import observe
 
 CTX = dict(category="Food", origin="imported", package="Retail",
            prepackaged=True, jurisdiction="IN", date="2026-12-26")
@@ -63,3 +67,27 @@ class Inspection(unittest.TestCase):
         self.assertEqual(price["details"]["expected"], "0.33")
         self.assertEqual((price["outcome"], contact["outcome"]), ("Warning", "Unverified"))
         self.assertEqual(result["approved_applicable_count"], 0)
+
+    def test_publication(self):
+        today = date(2026, 12, 26)
+        base = RULES["R-02"]
+        self.assertIsNone(c.publication_issue(base, today))
+        for change in (dict(effective_from="2030-01-01"), dict(effective_to="2025-01-01"),
+                       dict(effective_to="invalid"), dict(rule_id="R-999"),
+                       dict(required_inputs=["unknown"])):
+            self.assertTrue(c.publication_issue(dict(base, **change), today))
+
+    def test_observation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(observe(root, "PC-04", None), "disabled")
+            self.assertFalse(list(root.iterdir()))
+            for body, status in [(b"a", "initial"), (None, "failed"), (b"a", "unchanged"),
+                                 (b"b", "review")]:
+                def fetch(_, data=body):
+                    if not data:
+                        raise TimeoutError
+                    return b"%PDF-1.4 " + data + b" %%EOF"
+
+                self.assertEqual(observe(root, "PC-04", fetch, enabled=True), status)
+            self.assertEqual(len(list((root / "PC-04").iterdir())), 3)

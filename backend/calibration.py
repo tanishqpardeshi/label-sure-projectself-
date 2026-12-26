@@ -162,6 +162,8 @@ def evaluate_predictions(records: list[dict], *, bins: int = 10) -> dict:
                 tp += 1
             else:
                 fp += 1
+                if exp:
+                    fn += 1  # Wrong value also missed the expected value.
         elif exp:
             fn += 1
 

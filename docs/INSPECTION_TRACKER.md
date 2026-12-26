@@ -132,3 +132,20 @@ Evidence path — frontend/src/Report.tsx, backend/main.py, worker.py, vision.py
 Candidate numbers → draft coverage (partial unless demonstrated). 01/13 R-03, 02/12 R-02, 03 R-08, 04 R-01, 05 R-05, 06 R-06, 07 R-10, 08 R-09, 09 R-04. 10/11 need separate importer and packer roles beyond R-08. 14 lacks dimensions logic. 15–17 R-11 needs calibration and human placement review. 18 R-06 advisory, 19 R-02 lacks full cross-panel arithmetic, 20 shared scope selector needs legal review. R-07 batch, R-12 food, R-13 calibrated weight remain independent. No new enforceable checks.
 
 Next prompt — run Prompt 2 audit and Prompt 4 harness on permitted inputs. Preserve the frozen split. Continue offline monitoring tests independently.
+
+### Offline evaluation and publication safeguards · follows c8db42d
+
+| Prompt | Evidence and changes | Limits and next action |
+|---|---|---|
+| 0 | 57359d3 passed GitHub Actions 51921413660. c8db42d run 51921637953 started. | Check each revision separately. |
+| 2 | benchmarks/metrology.py reproduces card arithmetic, 635/159 images and 3799/961 regions expected. Origin 119/40, unit price 90/30. Uses backend.dataset.check_leakage and vision_multi fingerprints. | No corpus downloaded. File integrity, product overlap and provenance unknown. 0/50. |
+| 4 | Validation-only paired adapter, optional YOLO OBB crops, inverse corner mapping, fallback, per-field measures. backend/calibration.py counts wrong values as missed targets as well as false positives. Docker test target includes benchmark module. | Synthetic unit inputs only. Local Tesseract lacks Hindi. No weights, training, model rankings, peak RSS or false-failure estimates. |
+| 5 | Mixed case covered in sandbox. | Still need exact scenario through UI, PDF, rescan and persistent services. |
+| 6 | backend/source_watch.py records offline PDF digests, timestamps and failed reads. compliance_api.py checks independent review metadata, source status, India date and reruns fixtures before replacing a published version. | Monitoring disabled. No scheduled job, trusted live fetcher, semantic diff, automated rollback or real approval. Check database upgrade behaviour and renderer parity. |
+| 7 | python -m compileall -q backend and python -m unittest discover -s tests passed in isolated source subset, 11 tests including original fixture suite. | Verify CI before integration. Physical capture, HTTPS, identity provider, restoration, operational monitoring and legal review remain open. |
+
+Dataset ID order maps consumer care → consumer_contact, country → origin, expiry → use_by (confirm semantics), generic → product_name, manufacturer details → manufacturer, manufacturing date → manufacture_date, MRP block → mrp, net quantity → net_quantity and unit sale price → unit_price. No independent packer, importer, batch or language labels. Boxes do not verify text.
+
+Run python -m benchmarks.metrology /private/pinned-export /private/products.json with the pinned images and labels directories and a relative path to product ID dictionary. Keep exports outside Git. Review overlap and missing IDs before use. Do not use vendor validation as final test. For local compare(samples, engines), supply path, split=val, authorized=true, verified=true and truth mapping field keys to normalized strings. Use read_fields with OCR_ENGINE set separately per process, or yolo_adapter with a local model in matching class order. Include a common baseline in each comparison. Only validation predictions may guide tuning. Time includes preprocessing, process CPU excludes child processes. Use a separate frozen evaluation for final results.
+
+Next prompt — inspect GitHub Actions on feature/inspection-evidence. Fix failures before proceeding. Verify the Prompt 5 mixed case in a disposable full stack and compare report snapshot with PDF. Keep all drafts inactive. Resume photo work only with authorized data. Record commit, results, blockers and next action here.

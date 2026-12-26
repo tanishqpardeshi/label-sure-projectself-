@@ -13,6 +13,7 @@
 !tests/
 !tests/**
 !benchmarks/score_synthetic_v1.py
+!benchmarks/metrology.py
 !docs/LEGAL_REVIEW.csv
 !datasets/manifests/manifest.template.json
 !datasets/annotations/annotation.schema.json

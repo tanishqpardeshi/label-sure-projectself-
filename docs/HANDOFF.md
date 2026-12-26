@@ -130,3 +130,5 @@ Implemented and tested locally (18 Node tests, both TypeScript checks, lint and 
 Verified OCR attempt limits, batch membership, analytics filters and suppression, barcode checks and simulator validation. Provider interfaces only in server/integrations.ts. ENABLE_LEGAL_PACKS, ENABLE_PRODUCT_LOOKUP, ENABLE_MARKETPLACE, ENABLE_NUTRITION_SCORE and ENABLE_SCALE default off. Setting 1 without an implementation reports unconfigured. Live use still requires approved legal packs and nutrition rubric, provider access and calibrated hardware.
 
 26 Dec · [Draft scope tests and source queue](INSPECTION_TRACKER.md#checkpoint-log) follow 57359d3. Next run the dataset audit and benchmark harness.
+
+26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.

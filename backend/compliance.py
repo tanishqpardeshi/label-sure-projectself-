@@ -1223,3 +1223,15 @@ def enrich_snapshot_explainability(snapshot: dict) -> dict:
         "missing_context_count": len(missing_ctx),
         "exempt_or_non_applicable_count": len(exclusions),
     }
+
+
+def publication_issue(rule: dict, today: date) -> str | None:
+    """Final software checks after review, before superseding any prior record."""
+    start = _iso(rule.get("effective_from"))
+    end = _iso(rule.get("effective_to"))
+    if not start or start > today or (rule.get("effective_to") and (not end or end < today)):
+        return "The effective window is invalid or does not include today."
+    draft = {**rule, "active": False, "approval_status": "PENDING_HUMAN_REVIEW"}
+    if not run_rule_fixtures(rule["rule_id"], rule_override=draft)["valid"]:
+        return "Passing rule fixtures are required for this version."
+    return None
