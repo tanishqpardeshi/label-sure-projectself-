@@ -1,41 +1,42 @@
-# LabelSure Remaining Blockers
+# LabelSure Remaining Blockers (Updated Phase 3)
 
-Consolidated list of blockers that cannot be resolved inside the AI Studio Node preview container alone.
+## 1. Resolved in Phase 3 (Previously Blocked in AI Studio Preview)
 
-## 1. Preview Container Environment Blockers
-
-| Blocker | Affected Features | Impact | Resolution |
-|---|---|---|---|
-| Missing Python backend packages (`fastapi`, `sqlalchemy`, `alembic`, `pydantic`, `psycopg`, `minio`, `pillow`, `reportlab`, `pytest`, `ruff`) | Full FastAPI runtime, real OCR, ReportLab PDF, Alembic migrations, `pytest` suite | AI Studio preview uses the Node compatibility host; `tests/node/ocr.test.ts` fails real Tesseract/PIL assertions; normal uploads honestly return `"OCR unavailable"`. | Run `docker compose up --build` locally/staging using `docs/LOCAL_SETUP.md`. |
-| Missing `tesseract` binary & `paddleocr` / `paddlepaddle` | `LS-08` real OCR, `tests/node/ocr.test.ts`, unseen image scans | Normal uploaded photos cannot run OCR inside AI Studio preview. | Run inside `Dockerfile` (includes `tesseract-ocr` + bundled `eng`/`hin`) or opt-in `INSTALL_PADDLE=1` with `PADDLE_MODEL_DIR`. |
-| Missing `docker` CLI, PostgreSQL, and MinIO instances | `LS-35`, `LS-41`, live DB/storage tests (`tests/smoke.py`, `tests/service_profile.py`) | Preview stores state in local atomic checkpoint (`.local/node`). Live Postgres+MinIO persistence and multi-worker fencing remain unverified here. | Run `docker compose up --build` and execute `tests/smoke.py`. |
+- ~~Missing Python backend packages, `tesseract`, `reportlab`, Noto fonts, `pytest`, `ruff`~~ → **Resolved** (verified in both Docker `labelsure:local`/`labelsure:test` and host `.venv`).
+- ~~Missing Docker CLI, PostgreSQL 16, and MinIO instances~~ → **Resolved** (Docker Compose stack runs healthy with Chainguard MinIO pinned by digest).
+- ~~`tests/node/ocr.test.ts` failures (3/6)~~ → **Resolved** (`6/6` passing with real Tesseract + Pillow).
+- ~~`tests/node/http.test.ts` & `resilience.test.ts` & `npm run check:server`~~ → **Resolved** (`24/24` Node tests passing).
+- ~~`npm ci` lockfile mismatch (`tsx@4.23.16`) & `Admin.tsx` TS2554~~ → **Resolved**.
+- ~~`.dockerignore` missing `requirements-paddle.txt` & Docker `test` stage discrepancy~~ → **Resolved**.
+- ~~PaddleOCR runtime inference & Python 3.12 `setuptools` dependency~~ → **Resolved in Phase 4** (live PP-OCRv4 `en`, `devanagari`, and `hybrid` inference verified in `.venv-paddle` using `scripts/setup_ocr_models.{sh,ps1}`; ~2.7 GiB RSS, so kept opt-in).
+- ~~Synthetic `250 6` / `0 ६` OCR unit misses on `crackers.jpg`, `Zero-Quantity`, and `Assam Tea`~~ → **Resolved in Phase 4** via real pixel `--psm 7` crop re-OCR (`33/33` `samples/`, `23/23` unseen synthetic E2E).
 
 ## 2. Legal & Domain Review Blockers (`BLOCKED_LEGAL`)
 
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
-| No approved, effective-dated legal rule pack | `LS-16`, `LS-22`, `LS-49`, `R-01`–`R-10`, `R-12` | Complete qualified legal review of all 45 rows in `docs/LEGAL_REVIEW.csv` (gazette citation, effective dates, exceptions, reviewer sign-off, positive/negative/uncertainty fixtures). Keep `DEMO RULES` separate. |
+| No approved, effective-dated legal rule pack | `LS-16`, `LS-22`, `LS-49`, `R-01`–`R-10`, `R-12` | Complete qualified legal review of all **45 pending rows** in `docs/LEGAL_REVIEW.csv` (gazette citation, effective dates, exceptions, reviewer sign-off, test fixtures). Keep `DEMO RULES` separate. |
 | Missing approved nutrition scoring rubric | `LS-47`, `LS-48` | Approve versioned scoring methodology before setting `ENABLE_NUTRITION_SCORE=1`. |
 | Unapproved USP rounding / tolerance rule | `R-04` | Legal/domain sign-off on `backend/engine_candidates.py` (`evaluate_usp_candidate`) before enabling. |
 | Unapproved MPE / sampling tolerance | `LS-51`, `R-13` | Approve statutory sampling/tolerance method. |
 
-## 3. External Credentials & Hardware Blockers
+## 3. External Credentials, Models, Datasets & Hardware Blockers
 
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
+| Real commercial package photograph corpus (`0/50` products) | `LS-08`, `LS-09`, `TBD-04` | Collect authorized real-world photos (`50` products / `~150` package-side photos) to validate production accuracy and fit confidence calibration (`MIN_CALIBRATION_SAMPLES = 30`). |
+| Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`~2.7 GiB` RSS) | `LS-08` (Hybrid option) | Allocate `>= 4 GiB` RAM per ML worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
 | Authorized barcode / GTIN product catalogue API | `LS-40` | Provide licensed API adapter & credentials before setting `ENABLE_PRODUCT_LOOKUP=1`. |
 | Live marketplace partner API & webhook contract | `LS-42`, `LS-43` | Provide partner credentials & sandbox contract before setting `ENABLE_MARKETPLACE=1`. |
 | Calibrated IoT weighing device & driver | `LS-50`, `LS-51`, `R-13` | Provide certified hardware interface before setting `ENABLE_SCALE=1`. |
 | Physical reference scale / packaging dimensions | `LS-52`, `R-11` | Millimetre font height cannot be derived from uncalibrated pixels alone. |
-| Additional Indian script datasets/models (`tam`, `ben`, `tel`) | `LS-39` | Collect benchmarked datasets and stage trained models (TBD-02). |
+| Additional Indian script datasets/models (`tam`, `ben`, `tel`) | `LS-39` | Collect benchmarked datasets and stage trained models (`TBD-02`). |
 | Email/SMS provider & live complaint desk routing | `LS-55`, `LS-56` | Configure SMTP/SMS adapter, `COMPLAINT_ROUTES`, `COMPLAINT_ESCALATIONS`, and authorized NCH integration if required. |
-| Enterprise OIDC & TLS ingress | `LS-37` | Configure HTTPS reverse proxy, `OIDC_*`, and `SESSION_SECRET`. |
+| Production TLS ingress, OIDC, OpenTelemetry/SigNoz & backup drill | `LS-37`, Stage 6.14 | Provision HTTPS reverse proxy, TLS `DATABASE_URL` (`sslmode=verify-full`), TLS `MINIO_SECURE=true`, `OIDC_*`, SigNoz collector, and rehearse `pg_dump`/`pg_restore` + MinIO recovery. |
+| Unmounted legacy `frontend/src/Admin.tsx` | Admin UI | Calls `/users`, `/audit`, `/privacy` routes not exposed by current backend; decide whether to wire backend endpoints or remove dead component. |
 
-## 4. Consolidated Missing Environment Variable Names (No Values)
+## 4. Environment Notes
 
-Only needed when running outside AI Studio's local demo preview (details in `docs/environment.md`):
-- **Production/Compose DB & storage:** `DATABASE_URL`, `POSTGRES_PASSWORD`, `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_SECURE` (or `MINIO_TLS`), `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` (or `S3_*` for Node `postgres-s3`).
-- **Production auth & origin:** `APP_ENV=production`, `LABELSURE_DEMO=0`, `COOKIE_SECURE=true`, `SESSION_SECRET` (≥32 chars), `ALLOWED_ORIGINS` / `APP_ORIGIN` (HTTPS).
-- **Optional PaddleOCR:** `INSTALL_PADDLE=1`, `OCR_ENGINE=paddle`, `PADDLE_MODEL_DIR`, `OCR_LANGUAGES` / `OCR_PADDLE_LANG`.
-- **Optional OIDC / routing:** `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `COMPLAINT_ROUTES`, `COMPLAINT_ESCALATIONS`.
-- **Optional `GEMINI_API_KEY`:** NOT required for OCR, rules, PDF, auth, or history.
+- Built-in remote browser webview proxy returned a synthetic `403` (empty non-JSON body) on `POST /api/demo`; real headless Chromium (Playwright), `curl`, and `httpx` all pass against `http://127.0.0.1:3000`.
+- `minio/minio` on Docker Hub and anonymous `quay.io/minio/minio` pulls were discontinued; `compose.yaml` uses public non-root Chainguard MinIO pinned by digest (`MINIO_IMAGE` override available).
+- `GEMINI_API_KEY` is **NOT** required for OCR, auth, rules, DB, storage, or PDF.

@@ -5,7 +5,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS runtime
 ARG INSTALL_PADDLE=0
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 LABELSURE_DATA=/data OCR_ENGINE=tesseract OCR_LANGUAGES=eng+hin
 WORKDIR /app
@@ -24,3 +24,16 @@ RUN --mount=type=bind,target=/source --mount=type=bind,from=ui,source=/app/front
 USER labelsure
 EXPOSE 3000
 CMD ["sh", "-ec", "python -m backend.admin init && exec uvicorn backend.main:app --host 0.0.0.0 --port 3000 --no-access-log"]
+
+FROM runtime AS test
+USER root
+RUN --mount=type=bind,target=/source \
+    mkdir -p datasets/manifests datasets/annotations benchmarks \
+    && cp -R /source/tests /source/pyproject.toml /source/benchmark.py . \
+    && cp /source/benchmarks/score_synthetic_v1.py benchmarks/ \
+    && cp /source/datasets/manifests/manifest.template.json datasets/manifests/ \
+    && cp /source/datasets/annotations/annotation.schema.json datasets/annotations/ \
+    && chown -R labelsure:labelsure /app/tests /app/benchmarks /app/datasets /app/pyproject.toml /app/benchmark.py
+USER labelsure
+
+FROM runtime AS production

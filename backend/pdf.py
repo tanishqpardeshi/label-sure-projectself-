@@ -41,7 +41,9 @@ _RENDER_LOCK = Lock()  # ReportLab shares mutable TTFont objects across document
 def _fonts() -> None:
     if HINDI in pdfmetrics.getRegisteredFontNames():
         return
-    directory = Path(os.getenv("NOTO_FONT_DIR", "/usr/share/fonts/truetype/noto"))
+    directory = Path(
+        os.getenv("NOTO_FONT_DIR", "").strip() or "/usr/share/fonts/truetype/noto"
+    )
     for name, face in (
         (FONT, "Sans-Regular"),
         (BOLD, "Sans-Bold"),

@@ -25,7 +25,8 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
     try:
         assert server.stdout.readline()
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+            exec_path = os.getenv("CHROMIUM_PATH") or None
+            browser = pw.chromium.launch(executable_path=exec_path)
             author, reviewer = [browser.new_page() for _ in accounts]
             for page, account in zip((author, reviewer), accounts, strict=True):
                 page.set_default_timeout(5000)

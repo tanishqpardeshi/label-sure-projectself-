@@ -123,13 +123,20 @@ operator_session = Depends(operator)
 def _pdf_status() -> str:
     try:
         import reportlab  # noqa: F401
-        return "reportlab"
     except ImportError:
         return "unavailable"
+    font_dir = Path(SETTINGS.noto_font_dir or "/usr/share/fonts/truetype/noto")
+    required = (
+        "NotoSans-Regular.ttf",
+        "NotoSans-Bold.ttf",
+        "NotoSansDevanagari-Regular.ttf",
+    )
+    if not all((font_dir / f).is_file() for f in required):
+        return "fonts-missing"
+    return "reportlab"
 
 
-@app.get("/health")
-def health(s: Session = S):
+def _health_payload(s: Session) -> tuple[dict, int]:
     try:
         beat = s.get(Heartbeat, "worker")
         db_status = "postgresql" if SETTINGS.uses_postgres else "sqlite"
@@ -144,7 +151,7 @@ def health(s: Session = S):
         < 300
     )
     ocr = vision.engine_status()
-    return {
+    payload = {
         "backend": "ok",
         "database": db_status,
         "object_storage": storage.status(),
@@ -153,6 +160,13 @@ def health(s: Session = S):
         "pdf_generation": _pdf_status(),
         "worker": "online" if worker_ok else "no recent heartbeat",
     }
+    return payload, (503 if db_status == "unavailable" else 200)
+
+
+@app.get("/health")
+def health(s: Session = S):
+    payload, code = _health_payload(s)
+    return JSONResponse(payload, status_code=code)
 
 
 @app.get("/api/capabilities")
@@ -171,11 +185,19 @@ def capabilities(s: Session = S, user=U):
 def ready(s: Session = S, user=U):
     core.allow(user, "maintainer")
     ocr = vision.engine_status()
-    status = health(s)
+    status, _ = _health_payload(s)
     return {
         "items": [
             dict(name=n, status=t, details=d)
             for n, t, d in [
+                ("Backend", status["backend"], "FastAPI authoritative API"),
+                (
+                    "Database",
+                    status["database"],
+                    "PostgreSQL via SQLAlchemy/Alembic"
+                    if SETTINGS.uses_postgres
+                    else "Local SQLite development database",
+                ),
                 ("Worker", status["worker"], "Database queue and OCR"),
                 (
                     "OCR engine",
@@ -332,7 +354,7 @@ def upload(
     img = core.attach(
         s,
         draft(s, user, aid),
-        file.file.read(int(os.getenv("MAX_IMAGE_BYTES", "10485760")) + 1),
+        file.file.read(int(os.getenv("MAX_IMAGE_BYTES", "").strip() or "10485760") + 1),
         file.filename,
         panel,
         rotation,

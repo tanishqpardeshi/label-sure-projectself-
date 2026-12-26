@@ -24,7 +24,7 @@ export function openCheckpoint(directory: string) {
   process.once('exit', release)
   return {
     read(): unknown { return fs.existsSync(file) ? deserialize(fs.readFileSync(file)) : null },
-    write(state: unknown) {
+    write(state: unknown, _retry?: boolean) {
       const temporary = path.join(directory, `state.${process.pid}.tmp`)
       const output = fs.openSync(temporary, 'w', 0o600)
       try { fs.writeFileSync(output, serialize(state)); fs.fsyncSync(output) }

@@ -87,12 +87,14 @@ Never drop tables or reset existing databases during upgrades.
 
 ## 6. Run Test Suites Locally
 
-Inside the running `web` container (with Python, Pillow, Tesseract, ReportLab, PostgreSQL, and MinIO):
+`tests/` and `pyproject.toml` are kept out of the lean production `runtime` image (`web`/`worker`). Run suites via the isolated Compose `test` profile (with Python, Pillow, Tesseract, ReportLab, PostgreSQL, and MinIO):
 
 ```bash
-docker compose exec web python -m pytest -q
-docker compose exec web python tests/smoke.py
-docker compose exec web python -m unittest tests/test_engine_candidates.py
+docker compose --profile test build test
+docker compose --profile test run --rm --no-deps test python -m pytest -q
+docker compose --profile test run --rm --no-deps test python tests/smoke.py
+docker compose --profile test run --rm --no-deps test python tests/service_profile.py
+docker compose --profile test run --rm --no-deps test python -m unittest tests/test_engine_candidates.py
 ```
 
 On the host with Node 22+:

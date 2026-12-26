@@ -6,17 +6,17 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-ROOT = Path(os.getenv("LABELSURE_DATA", ".local")).resolve()
+ROOT = Path(os.getenv("LABELSURE_DATA", "").strip() or ".local").resolve()
 ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
-REMOTE = os.getenv("MINIO_ENDPOINT")
-BUCKET = os.getenv("MINIO_BUCKET", "labelsure")
+REMOTE = os.getenv("MINIO_ENDPOINT", "").strip() or None
+BUCKET = os.getenv("MINIO_BUCKET", "").strip() or "labelsure"
 
 
 def _use_tls() -> bool:
-    raw = os.getenv("MINIO_SECURE")
-    if raw is None or raw == "":
-        raw = os.getenv("MINIO_TLS", "true")
-    return raw.strip().lower() in ("1", "true", "yes", "on")
+    raw = os.getenv("MINIO_SECURE", "").strip()
+    if not raw:
+        raw = os.getenv("MINIO_TLS", "").strip() or "true"
+    return raw.lower() in ("1", "true", "yes", "on")
 
 
 @lru_cache

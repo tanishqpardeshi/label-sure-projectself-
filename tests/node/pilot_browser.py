@@ -80,12 +80,14 @@ def exercise(browser, base):
     page.get_by_text("Try sample", exact=True).click()
     page.locator(".rv-hero-card").wait_for()
     assert "#analysis/" in page.url
-    assert page.request.get(base + "/api/me").json()["role"] == "msme"
+    assert page.request.get(base + "/api/me").json()["role"] == "manufacturer"
+    assert page.request.get(base + "/api/india").json()["preferences"]["perspective"] == "MSME"
     page.reload()
-    gallery = page.get_by_role("region", name="Evidence gallery")
-    expect(gallery).to_contain_text("minimum")
-    expect(gallery).to_contain_text("Expected")
-    expect(gallery).to_contain_text("Next step")
+    detailed = page.get_by_role("region", name="Detailed inspection")
+    expect(detailed).to_contain_text("min ")
+    expect(detailed).to_contain_text("Condition")
+    expect(detailed).to_contain_text("Next step")
+    gallery = page.get_by_role("region", name="Grouped findings")
     gallery.locator(".rv-crop").first.click()
     page.locator(".rv-box").first.wait_for()
     page.locator(".rv-viewer").evaluate("el => el.scrollIntoView()")
@@ -108,10 +110,19 @@ def exercise(browser, base):
       const b=el.getBoundingClientRect()
       return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))
     }""")
-    maker = browser.new_page()
+    maker_ctx = browser.new_context()
+    maker = maker_ctx.new_page()
     maker.set_default_timeout(7000)
-    login = maker.request.post(base+"/api/demo", headers={"X-LabelSure": "1"}, data={"role": "manufacturer"})
-    assert login.json()["name"] == "Aarav Mehta"
+    maker_creds = {"email": "isolated-maker@test.invalid", "password": os.urandom(12).hex()}
+    prov_ctx = browser.new_context()
+    prov = prov_ctx.new_page()
+    assert prov.request.post(base+"/api/demo", headers={"X-LabelSure": "1"}, data={"role": "maintainer"}).ok
+    resp = prov.request.post(base+"/api/users", headers={"X-LabelSure": "1"},
+                             data={**maker_creds, "role": "manufacturer", "name": "Isolated Maker"})
+    assert resp.ok, (resp.status, resp.text())
+    prov_ctx.close()
+    login = maker.request.post(base+"/api/login", headers={"X-LabelSure": "1"}, data=maker_creds)
+    assert login.json()["name"] == "Isolated Maker"
     assert maker.request.get(base+"/api/analyses/"+report["id"]).status == 404
 
     # Disconnect after the server saves the draft, before the browser gets its ID.
@@ -181,12 +192,13 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
     port = str(sock.getsockname()[1])
     sock.close()
     env = dict(os.environ, PORT=port, LABELSURE_STORAGE="local", NODE_ENV="test",
-               LABELSURE_NODE_DATA=directory, ENABLE_DEMO_ACCOUNTS="true", LABELSURE_DEMO="0")
+               LABELSURE_NODE_DATA=directory, LABELSURE_DEMO="1")
     server = subprocess.Popen(["node", "server.ts"], env=env, stdout=subprocess.PIPE)
     try:
         assert server.stdout.readline()
         with sync_playwright() as pw:
-            exercise(pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH", "/usr/bin/chromium")), "http://127.0.0.1:"+port)
+            exec_path = os.getenv("CHROMIUM_PATH") or None
+            exercise(pw.chromium.launch(executable_path=exec_path), "http://127.0.0.1:"+port)
     finally:
         server.terminate()
         server.wait()

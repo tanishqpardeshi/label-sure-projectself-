@@ -30,6 +30,8 @@ export type Snapshot = {
   coverage: {checked: number; unresolved: number}; severity_counts: {blocking: number; advisory: number}
   outcome: Result | 'No applicable checks'; needs_review: boolean
   counts: Record<Result, number>; checks: Check[]; exclusions: Array<{ id: string; title: string; reason: string }>
+  image_quality?: Record<string, { quality_score?: number; issues?: string[]; feedback?: string[]; suitable?: boolean }>
+  multi_panel?: Record<string, any>
 }
 type Props = { user: User; analysis: Analysis; go: typeof go; refresh: () => void }
 type Show = (region: Region) => void
@@ -365,8 +367,18 @@ function Viewer({ report, selected, panel, setPanel, inspect }: {
       <div aria-live="polite" className="rv-meta">
         {selected ? <>
           <div className="rv-quote"><strong>{selected.text}</strong></div>
+          {selected.raw_text && selected.raw_text !== selected.text && (
+            <p className="rv-meta">Original OCR: {selected.raw_text}{selected.recovery?.method ? ` · Re-read via ${selected.recovery.method}` : ''}</p>
+          )}
+          {selected.recovery?.conflict && (
+            <p className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Conflicting OCR readings ({selected.recovery.candidate_text}) — verify on photo</p>
+          )}
           {fields.length > 0 && <p>{fields.map(f => f.label + ' · ' + fieldValue(f)).join(' / ')}</p>}
-          <p>Region confidence · {confidence(selected.confidence)}</p>
+          <p>
+            Region confidence · {confidence(selected.confidence)}
+            {selected.script && selected.script !== 'Unknown' ? ` · ${selected.script}` : ''}
+            {selected.confidence != null && selected.confidence < report.pack.threshold ? ` (below ${report.pack.threshold} threshold)` : ''}
+          </p>
         </> : regions.length ? 'Select an outlined box to inspect the reading and linked fields.' : 'No text regions were detected on this panel.'}
       </div>
     </div>
@@ -471,7 +483,7 @@ function Fields({ report, show, selected }: { report: Snapshot; show: Show; sele
             <span className="rv-grow">{fields[0].label}
               <small>{fields.length > 1 ? fields.length + ' candidates' : fieldValue(fields[0])}</small>
             </span>
-            {(fields.length > 1 || fields.some(f=>f.issue)) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Needs review</span>}
+            {(fields.length > 1 || fields.some(f=>f.issue || (f.confidence != null && f.confidence < report.pack.threshold))) && <span className="rv-tag" data-state="warning"><TriangleAlert size={13}/>Needs review</span>}
             <ChevronDown/>
           </summary>
           <div className="rv-ladder">
@@ -513,12 +525,14 @@ function Codes({ report, show }: { report: Snapshot; show: Show }) {
 function Exports({ id }: { id: string }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [retry, setRetry] = useState<'pdf' | 'json'>('pdf')
   async function download(format: 'pdf' | 'json') {
     setError('')
     setBusy(format)
+    setRetry(format)
     try {
       const response = await fetch(apiUrl('/analyses/' + encodeURIComponent(id) + '/report.' + format),
-        { headers: { 'X-LabelSure':'1' }, credentials: 'same-origin', cache:'no-store' })
+        { headers: { 'X-LabelSure':'1' }, credentials: 'same-origin', cache:'no-store', signal: AbortSignal.timeout(35000) })
       if (response.status === 401) {
         window.dispatchEvent(new Event('session-expired'))
         throw new Error('Sign in again to download this report.')
@@ -528,14 +542,18 @@ function Exports({ id }: { id: string }) {
         throw new Error(typeof body?.detail === 'string' ? body.detail : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
       }
       const blob = await response.blob()
-      if (!blob.size) throw new Error('The exported file was empty. Retry the download.')
+      if (!blob.size || (format === 'pdf' ? await blob.slice(0, 5).text() !== '%PDF-' : JSON.parse(await blob.text()).id !== id)) {
+        throw new Error('The exported file was incomplete or invalid. Retry the download.')
+      }
       const anchor = document.createElement('a')
       anchor.href = URL.createObjectURL(blob)
       anchor.download = 'LabelSure-' + id + '.' + format
+      document.body.append(anchor)
       anchor.click()
+      anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000)
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
+      setError(e instanceof Error && e.message && !['AbortError', 'TimeoutError'].includes(e.name) ? e.message : 'Could not download ' + format.toUpperCase() + '. Check your connection and retry.')
     } finally {
       setBusy('')
     }
@@ -547,7 +565,7 @@ function Exports({ id }: { id: string }) {
     <button className="btn" disabled={!!busy} onClick={() => download('json')}>
       <FileJson size={17}/>{busy === 'json' ? 'Preparing…' : 'JSON'}
     </button>
-    {error && <span className="error" role="alert">{error}</span>}
+    {error && <div className="error rv-export-error" role="alert">{error} <button type="button" className="btn small" onClick={() => download(retry)}>Retry {retry.toUpperCase()}</button></div>}
   </div>
 }
 
@@ -639,6 +657,15 @@ export default function Report({ analysis, user, go, refresh }: Props) {
               <dt>Exception</dt><dd>{c.exception || 'None recorded'}</dd>
               <dt>OCR engines</dt><dd>{report.engines.join(' · ') || 'Unavailable'}</dd>
               <dt>Confidence</dt><dd>Minimum {report.pack.threshold} unless overridden per check.</dd>
+              {report.image_quality && Object.keys(report.image_quality).length > 0 && <>
+                <dt>Image quality</dt>
+                <dd>{report.images.map(img => {
+                  const q = report.image_quality?.[img.id]
+                  if (!q) return null
+                  const flags = q.issues?.length ? q.issues.join(', ') : 'clear'
+                  return `${img.panel}: ${Math.round((q.quality_score ?? 0) * 100)}% (${flags})`
+                }).filter(Boolean).join(' · ')}</dd>
+              </>}
             </dl>
             {!children.length && !report.parent_id && <p className="rv-meta">No linked analyses.</p>}
             {report.parent_id && <button className="rv-link" onClick={() => go('analysis', report.parent_id!)}><ArrowLeft size={15}/>Original report · {report.parent_id}</button>}

@@ -92,15 +92,22 @@ def run(s, aid, token):
     photos = core.assets(s, a)
     results = []
     notices = []
+    fingerprints = []
+    from . import vision_multi
+
     for n, img in enumerate(photos, 1):
         fence(s, aid, token, f"Reading panel {n} of {len(photos)}")
         img.status = "processing"
         s.commit()
+        png_bytes = storage.read(img.storage_key + ".png")
+        try:
+            fp = vision_multi.image_fingerprint(png_bytes)
+        except Exception:
+            fp = {}
+        fingerprints.append({"id": img.id, "panel": img.panel, **fp})
         row = s.scalar(select(OCRResult).filter_by(image_id=img.id))
         if not row:
-            result = vision.recognize(
-                storage.read(img.storage_key + ".png"), img.id, img.info
-            )
+            result = vision.recognize(png_bytes, img.id, img.info)
             fence(s, aid, token, "Saving text regions")
             row = OCRResult(image_id=img.id, data=result)
             s.add(row)
@@ -114,6 +121,11 @@ def run(s, aid, token):
             notices.append(
                 f"No readable text on {img.panel}. Retake in even light with the label in focus."
             )
+        quality = row.data.get("quality") or {}
+        for msg in quality.get("feedback") or []:
+            notices.append(f"{img.panel}: {msg}")
+        for warn in row.data.get("warnings") or []:
+            notices.append(warn)
         results.append(row.data)
         img.status = "completed"
         s.commit()
@@ -136,6 +148,11 @@ def run(s, aid, token):
         notices.append(
             "Conflicting values detected. Check that all photos show the same product."
         )
+    multi_panel = vision_multi.analyze_panel_set(fingerprints, fields, results)
+    for msg in multi_panel.get("notices") or []:
+        if msg not in notices:
+            notices.append(msg)
+    notices = list(dict.fromkeys(notices))
     pack = s.get(RuleSetVersion, a.version).pack
     fence(s, aid, token, "Matching checks")
     s.commit()
@@ -157,6 +174,8 @@ def run(s, aid, token):
         codes=vision.compare(results, fields),
         engines=[r["engine"] for r in results],
         notices=notices,
+        multi_panel=multi_panel,
+        image_quality={r["image_id"]: r.get("quality") for r in results if r.get("quality")},
         parent_id=a.parent_id,
         revision=None,
     )

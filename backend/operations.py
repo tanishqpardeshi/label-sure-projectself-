@@ -867,7 +867,7 @@ def partner_report(analysis_id: str, authorization: str = Header(""), s: Session
 
 
 def _minimum_group() -> int:
-    return max(3, int(os.getenv("REGION_MIN_COUNT", "5")))
+    return max(3, int(os.getenv("REGION_MIN_COUNT", "").strip() or "5"))
 
 
 def _heatmap(areas: dict[str, Counter], minimum: int) -> list[dict]:

@@ -11,7 +11,7 @@ out = Path(os.getenv("CAPTURES", ".local/browser"))
 out.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
     browser = p.chromium.launch(
-        executable_path=which("chromium"),
+        executable_path=os.getenv("CHROMIUM_PATH") or which("chromium"),
         args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
     )
     page = browser.new_page()
@@ -35,46 +35,47 @@ with sync_playwright() as p:
         page.set_viewport_size({"width": 1440, "height": 900})
 
     page.goto(base)
-    button("Manufacturer").wait_for()
+    manufacturer = page.locator(".role-card", has_text="Manufacturer").first
+    manufacturer.wait_for()
     check("login")
-    button("Manufacturer").focus()
+    manufacturer.focus()
     page.keyboard.press("Enter")
-    button("Run sample analysis").wait_for()
+    button("Try sample").wait_for()
     check("workspace")
-    button("Run sample analysis").click()
+    button("Try sample").click()
     button("Download PDF").wait_for(timeout=60000)
     page.reload()
     button("Download PDF").wait_for()
     check("report")
-    page.locator(".rv-list summary").first.click()
-    page.get_by_text("Show evidence", exact=False).first.click()
-    button("Zoom in").click()
+    gallery = page.get_by_role("region", name="Grouped findings")
+    gallery.locator(".rv-crop").first.click()
+    page.get_by_label("Zoom in").click()
     page.locator(".rv-box[aria-pressed=true]").first.wait_for()
     with page.expect_download() as download:
         button("Download PDF").click()
     download.value.save_as(out / "sample.pdf")
     page.goto(base + "/#new")
-    button("Use camera").wait_for()
+    button("Take photo").wait_for()
     check("intake")
     for _ in range(2):
-        button("Use camera").click()
+        button("Take photo").click()
         button("Capture").click()
         button("Use photo").click()
-    button("Start analysis").click()
+    button("Scan label").click()
     button("Download PDF").wait_for(timeout=60000)
     print("Simulated camera panels completed")
     page.goto(base + "/#new")
-    button("Use camera").wait_for()
+    button("Take photo").wait_for()
     page.evaluate(
         "() => { navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError')) }"
     )
-    button("Use camera").click()
-    page.get_by_text("Camera unavailable.", exact=False).wait_for()
+    button("Take photo").click()
+    page.get_by_text("Camera unavailable", exact=False).wait_for()
     button("Close camera").click()
-    page.get_by_label("Choose panel photos").set_input_files(
+    page.get_by_label("Upload package photos").set_input_files(
         ["samples/front.png", "samples/back.png"]
     )
-    button("Start analysis").click()
+    button("Scan label").click()
     button("Download PDF").wait_for(timeout=60000)
     print("Denied camera and upload fallback OK")
     assert not errors, errors

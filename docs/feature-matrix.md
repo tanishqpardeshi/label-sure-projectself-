@@ -1,13 +1,14 @@
-# LabelSure Feature Matrix (LS-DEV-001 v1.0 · Phase 2 Statuses)
+# LabelSure Feature Matrix (LS-DEV-001 v1.0 · Phase 3 Statuses)
 
-Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`–`R-13`) from `docs/labelsure-reference.md` to existing code, API contracts, tests, gaps, and exact Phase 2 status.
+Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`–`R-13`) from `docs/labelsure-reference.md` to existing code, API contracts, tests, gaps, and exact Phase 3 status.
 
 ## Status Key
 
 - `VERIFIED_REAL`: Verified working end-to-end with real logic/validation in this runtime.
 - `VERIFIED_DEMO_ONLY`: Verified working using demo rules, synthetic fixtures, or demo accounts.
-- `IMPLEMENTED_UNTESTED`: Implemented in source code, not executable/verified in this container.
+- `IMPLEMENTED_UNTESTED`: Implemented in source code, not executable/verified in this workspace.
 - `PARTIALLY_IMPLEMENTED`: Partial capability working; remaining layers/environments pending.
+- `BLOCKED_ENVIRONMENT`: Blocked by specific runtime/tooling limitations.
 - `BLOCKED_EXTERNAL`: Requires external API credentials, datasets, or services not configured.
 - `BLOCKED_LEGAL`: Requires qualified legal/domain approval (`docs/LEGAL_REVIEW.csv`).
 - `BLOCKED_HARDWARE`: Requires calibrated physical hardware or reference scale.
@@ -25,10 +26,10 @@ Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`
 | LS-01 | Analysis session | P0 | `backend/main.py`, `backend/models.py`, `server.ts`, `server/store.ts`, `frontend/src/Intake.tsx` | `POST /api/analyses`, `GET /api/analyses/{aid}` | `tests/test_flow.py`, `tests/node/http.test.ts` | `VERIFIED_REAL` | Unique ID, owner, context, timestamps, idempotent submission. |
 | LS-02 | Multi-side upload | P0 | `frontend/src/Intake.tsx`, `backend/main.py`, `server.ts` | `POST /api/analyses/{aid}/images`, `DELETE /api/analyses/{aid}/images/{iid}` | `tests/test_flow.py`, live HTTP check | `VERIFIED_REAL` | Multiple side tags, preview, draft delete, mobile empty MIME fix. |
 | LS-03 | Secure validation | P0 | `backend/vision.py`, `server/ocr.ts`, `server/security.ts`, `server.ts` | `POST /api/analyses/{aid}/images` | `tests/node/ocr.test.ts` (truncation/rotation/crop pass!), `tests/node/vision.test.ts` | `VERIFIED_REAL` | Phase 2 hardened `server/ocr.ts` fallback to verify PNG/JPEG trailers, extension match, rotation (`0/90/180/270`), and crop bounds; full pixel re-encode requires Python `PIL`. |
-| LS-04 | Coverage & quality | P0 (Proposed) | `backend/vision.py`, `frontend/src/Intake.tsx`, `frontend/src/Report.tsx` | `POST /api/analyses/{aid}/images`, `GET /api/analyses/{aid}` | `tests/test_vision.py` | `PARTIALLY_IMPLEMENTED` | Tracks panels & blank-text warnings; glare/blur/perspective scoring requires Python/OpenCV. |
-| LS-05 | Label detection | P0 | `backend/vision.py`, `backend/vision_codes.py`, `server/ocr.ts` | Internal pipeline | `tests/test_vision.py` | `PARTIALLY_IMPLEMENTED` | Whole-image fallback + bounding boxes; TensorFlow detector not trained/installed. |
-| LS-06 | Preprocessing | P0 (Proposed) | `backend/vision.py`, `backend/node_vision.py`, `server/ocr.ts` | Internal pipeline | `tests/test_vision.py` | `IMPLEMENTED_UNTESTED` | EXIF transpose/rotation/crop/autocontrast implemented in `backend/vision.py`; inactive without Python `PIL`. |
-| LS-07 | Async processing | P0 | `backend/worker.py`, `server.ts`, `frontend/src/Workspace.tsx` | `POST /api/analyses/{aid}/submit`, `GET /api/analyses/{aid}`, `POST /api/analyses/{aid}/retry`, `POST /api/analyses/{aid}/rescan` | Live HTTP check, `tests/test_flow.py` | `VERIFIED_REAL` | Exponential backoff polling in UI; durable Postgres leases in `backend/worker.py` untested against live Postgres here. |
+| LS-04 | Coverage & quality | P0 (Proposed) | `backend/vision_preprocess.py`, `backend/vision_multi.py`, `frontend/src/Intake.tsx`, `frontend/src/Report.tsx` | `POST /api/analyses/{aid}/images`, `GET /api/analyses/{aid}` | `tests/test_phase4_ocr.py`, `tests/test_vision.py` | `VERIFIED_REAL` | Quality scoring (sharpness, low-light, contrast, glare patch, edge clip, blank), retake feedback, and missing-panel prompts verified on synthetic fixtures; real commercial photo tuning pending. |
+| LS-05 | Label detection | P0 | `backend/vision.py`, `backend/vision_codes.py`, `server/ocr.ts` | Internal pipeline | `tests/test_vision.py` | `PARTIALLY_IMPLEMENTED` | Whole-image fallback + bounding boxes + optional OpenCV 4-corner perspective helper; TensorFlow detector not trained/installed. |
+| LS-06 | Preprocessing | P0 (Proposed) | `backend/vision.py`, `backend/vision_preprocess.py`, `backend/node_vision.py`, `server/ocr.ts` | Internal pipeline | `tests/test_phase4_ocr.py`, `tests/test_vision_ocr.py`, `tests/node/ocr.test.ts` | `VERIFIED_REAL` | EXIF transpose, rotation, crop, conditional gamma/autocontrast/unsharp/deskew with inverse box mapping, and clean `--psm 7` line crop upscaling verified. |
+| LS-07 | Async processing | P0 | `backend/worker.py`, `server.ts`, `frontend/src/Workspace.tsx` | `POST /api/analyses/{aid}/submit`, `GET /api/analyses/{aid}`, `POST /api/analyses/{aid}/retry`, `POST /api/analyses/{aid}/rescan` | `tests/test_flow.py`, live Compose worker + 5x concurrency E2E | `VERIFIED_REAL` | Dedicated `worker` container with PostgreSQL job leases, retries, and 5x concurrent isolation verified live. |
 
 ---
 
@@ -36,13 +37,13 @@ Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`
 
 | ID | Feature | Priority | Existing Code Paths | API Endpoints | Tests | Status | Gaps / Notes |
 |---|---|---|---|---|---|---|---|
-| LS-08 | Multilingual OCR | P0 | `backend/vision.py`, `backend/vision_models/{eng,hin}.traineddata`, `requirements-paddle.txt`, `server/ocr.ts` | Internal pipeline | `tests/node/ocr.test.ts` (see `docs/TEST_RESULTS.md`) | `IMPLEMENTED_UNTESTED` | Python implements Tesseract (`eng`+`hin`) and PaddleOCR (`OCR_ENGINE=paddle`, `OCR_LANGUAGES`, `PADDLE_MODEL_DIR`). **Normal uploads in preview never silently fall back to sample data** — they honestly fail as unavailable. |
-| LS-09 | Label element tagging | P0 | `backend/vision_fields.py`, `server/vision.ts` | `GET /api/analyses/{aid}` | `tests/test_vision.py`, `tests/test_vision_ocr.py` | `PARTIALLY_IMPLEMENTED` | Regex/label parser covers 20+ declarations incl. Hindi; live unseen-image benchmark pending. |
-| LS-10 | Field parsing | P0 | `backend/vision_fields.py`, `server/vision.ts` | `GET /api/analyses/{aid}` | `tests/test_vision.py` | `VERIFIED_DEMO_ONLY` | Raw/normalized kept separate; ambiguous stays `null`/unverified. |
-| LS-11 | Multi-image merge | P0 | `backend/vision_fields.py`, `backend/engine.py`, `server/engine.ts` | `GET /api/analyses/{aid}` | `tests/test_engine.py` | `VERIFIED_DEMO_ONLY` | Deduplicates & flags conflicts; real unseen multi-side OCR pending. |
-| LS-12 | Confidence display | P0 | `frontend/src/Report.tsx`, `backend/views.py`, `server/engine.ts` | `GET /api/analyses/{aid}` | Browser check | `VERIFIED_REAL` | Renders OCR confidence, status badges, and evidence boxes. |
+| LS-08 | Multilingual OCR | P0 | `backend/vision.py`, `backend/vision_currency.py`, `backend/vision_models/{eng,hin}.traineddata`, `requirements-paddle.txt`, `scripts/setup_ocr_models.{sh,ps1}`, `server/ocr.ts` | Internal pipeline | `tests/test_phase4_5_ocr.py`, `tests/test_phase4_ocr.py`, `tests/test_vision_ocr.py`, `tests/node/ocr.test.ts`, `benchmarks/ocr_benchmark.py` | `VERIFIED_REAL` | Phase 4.5 (`61267ce`): Tesseract `eng+hin` + selective `--psm 3` (`64–83%` skipped) + `--psm 13` + pixel NCC `₹`/`INR` verifier → `Synthetic v1` `269/288 (93.40%, MRP 42/46=91.30%, 0 FP)`, independent `Challenge v2b` `168/175 (96.00%, MRP 25/27=92.59%, 0 FP, 2.88 s)`. Rec-only `hybrid` peak RSS `521–928 MB`. Real photo corpus (`0/50`) remains `BLOCKED_EXTERNAL`. |
+| LS-09 | Label element tagging | P0 | `backend/vision_fields.py`, `server/vision.ts` | `GET /api/analyses/{aid}` | `tests/test_phase4_5_ocr.py`, `tests/test_phase4_ocr.py`, `tests/test_vision.py`, `tests/node/screening.test.ts` (`33/33`) | `PARTIALLY_IMPLEMENTED` | Explicit-label expansion (30+ keys) + multi-line `MRP:`/`Product Name:` continuation; `"Imported Pasta"` regex edge case & real photo corpus pending. |
+| LS-10 | Field parsing | P0 | `backend/vision_fields.py`, `backend/vision_currency.py`, `server/vision.ts` | `GET /api/analyses/{aid}` | `tests/test_phase4_5_ocr.py`, `tests/test_phase4_ocr.py`, `tests/test_vision.py` | `VERIFIED_DEMO_ONLY` | Raw/normalized kept separate; Hindi tax-inclusive, offer-price, phone/code, `O/0`/`I/1`/`S/5`/`B/8`, truncated-date colon, and zero-MRP fragment guards; no blind character rewrites. |
+| LS-11 | Multi-image merge | P0 | `backend/vision_multi.py`, `backend/vision_fields.py`, `backend/engine.py`, `server/engine.ts` | `GET /api/analyses/{aid}` | `tests/test_phase4_ocr.py`, `tests/test_engine.py`, live E2E | `VERIFIED_REAL` | 8 panel labels, SHA-256 + dHash duplicate detection, quality ranking, missing-panel prompts, and variant/MRP conflict preservation. |
+| LS-12 | Confidence display | P0 | `backend/calibration.py`, `frontend/src/Report.tsx`, `backend/views.py`, `server/engine.ts` | `GET /api/analyses/{aid}` | `tests/test_phase4_ocr.py`, Playwright UI check | `VERIFIED_REAL` | Default `0.85` threshold preserved; low-confidence highlights, script, and image quality readout; confidence calibration awaits `>=30` real samples (`UNCALIBRATED`). |
 | LS-13 | Context classification | P0 | `backend/main.py`, `backend/catalog.py`, `frontend/src/Intake.tsx` | `POST /api/analyses`, `GET /api/regions` | `tests/test_catalog.py` | `VERIFIED_REAL` | Unknown context stays explicit and routes to `UNVERIFIED`. |
-| LS-14 | Evidence provenance | P0 | `backend/vision_fields.py`, `backend/views.py`, `frontend/src/Report.tsx` | `GET /api/analyses/{aid}`, `GET /api/images/{iid}` | Browser check, live HTTP | `VERIFIED_DEMO_ONLY` | Links fields to `image_id` + normalized boxes; live unseen OCR evidence pending. |
+| LS-14 | Evidence provenance | P0 | `backend/vision.py`, `backend/vision_fields.py`, `backend/views.py`, `frontend/src/Report.tsx` | `GET /api/analyses/{aid}`, `GET /api/images/{iid}` | `tests/test_phase4_ocr.py`, `tests/service_profile.py`, Playwright UI check | `VERIFIED_REAL` | Preserves `raw_text`, `normalized_text`, `polygon`, `script`, `engine`, and `recovery` re-check metadata linked to private MinIO evidence boxes. |
 
 ---
 
@@ -83,14 +84,14 @@ Maps every feature ID (`LS-01`–`LS-63`) and candidate declaration rule (`R-01`
 | LS-31 | Evidence gallery | P0 | `frontend/src/Report.tsx`, `backend/main.py`, `server.ts` | `GET /api/images/{iid}` | Browser check, live HTTP | `VERIFIED_REAL` | Annotated boxes, crop zoom, side switch, `apiUrl()`. |
 | LS-32 | Violation summary | P0 | `frontend/src/Report.tsx` | Client view | Browser check | `VERIFIED_REAL` | 4-way filter (`All`, `Failed`, `Needs review`, `Unverified`) + severity sort. |
 | LS-33 | Corrective suggestions | P0 | `backend/engine.py`, `server/engine.ts`, `frontend/src/Report.tsx` | `GET /api/analyses/{aid}` | Browser check | `VERIFIED_REAL` | Rule-linked templates; no invented obligations. |
-| LS-34 | PDF export | P0 (Must) | `backend/pdf.py`, `server/ocr.ts`, `server/pdf.ts`, `frontend/src/Report.tsx` | `GET /api/analyses/{aid}/report.pdf` | Live HTTP (`%PDF-1.4`) | `PARTIALLY_IMPLEMENTED` | Pure-Node ASCII fallback verified in preview; ReportLab PDF (embedded crops + Devanagari) untested here. |
-| LS-35 | Inspection history | P0 (Should) | `backend/main.py`, `backend/views.py`, `frontend/src/Workspace.tsx` | `GET /api/analyses` | Live HTTP, browser check | `VERIFIED_DEMO_ONLY` | Verified in local checkpoint; live Postgres restart test pending. |
+| LS-34 | PDF export | P0 (Must) | `backend/pdf.py`, `server/ocr.ts`, `server/pdf.ts`, `frontend/src/Report.tsx` | `GET /api/analyses/{aid}/report.pdf` | `tests/smoke.py`, `tests/service_profile.py`, E2E ReportLab check (`73,449` bytes, 5 pages, 4 crops, `₹` + Devanagari) | `VERIFIED_REAL` | ReportLab PDF verified live via FastAPI with embedded crops, `₹`, Devanagari, watermark, disclaimer, and no internal Docker hostnames. Node ASCII fallback remains preview-only. |
+| LS-35 | Inspection history | P0 (Should) | `backend/main.py`, `backend/views.py`, `frontend/src/Workspace.tsx` | `GET /api/analyses` | Live HTTP, Playwright E2E, `web`/`db`/`objects` restart test | `VERIFIED_REAL` | Verified persisted across `docker compose restart web` and `docker compose restart db objects` on PostgreSQL 16 + MinIO. |
 | LS-36 | Audit logs | P0 | `backend/review.py`, `backend/admin.py`, `server/store.ts` | Internal / admin views | `tests/test_review.py` | `VERIFIED_DEMO_ONLY` | No secrets logged; Postgres persistence unverified here. |
 | LS-37 | Access controls | P0 | `backend/account.py`, `backend/identity.py`, `backend/config.py`, `server/auth.ts`, `server.ts`, `frontend/src/Login.tsx` | `POST /api/login`, `POST /api/logout`, `GET /api/me`, `GET /api/oidc`, `GET/POST /api/demo` | Live HTTP (`401`/`403` isolation), `tests/test_engine_candidates.py` | `VERIFIED_DEMO_ONLY` | CSRF, cookies, owner checks, logout invalidation verified; OIDC, HTTPS & pen-test pending. |
 
 ---
 
-## P1 Features — SIH Expansion (`LS-38`–`LS-57`)
+## P1 Features — Extended Platform Expansion (`LS-38`–`LS-57`)
 
 | ID | Feature | Priority | Existing Code Paths | API Endpoints | Tests | Status | Gaps / Notes |
 |---|---|---|---|---|---|---|---|

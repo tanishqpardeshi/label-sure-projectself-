@@ -1,0 +1,4031 @@
+{
+  "source_type": "SYNTHETIC_ONLY",
+  "real_world_photos": 0,
+  "canonical_scorer": "benchmarks/score_synthetic_v1.py",
+  "summaries": [
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 146,
+      "raw_ocr_accuracy_pct": 85.88,
+      "exact_fields": 146,
+      "total_fields": 170,
+      "exact_accuracy_pct": 85.88,
+      "outcome_buckets": {
+        "correct_verified": 137,
+        "correct_unverified": 9,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 24
+      },
+      "conflicting_count": 6,
+      "unverified_count": 33,
+      "unverified_rate_pct": 19.41,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 137,
+      "automated_acceptance_coverage_pct": 80.59,
+      "legacy_score_py_exact": 145,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          27,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          13,
+          27
+        ],
+        "manufacture_date": [
+          25,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field": {
+        "batch": [
+          30,
+          30
+        ],
+        "manufacture_date": [
+          25,
+          28
+        ],
+        "mrp": [
+          13,
+          27
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "product_name": [
+          27,
+          30
+        ],
+        "use_by": [
+          25,
+          28
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 14,
+        "manufacture_date": 3,
+        "product_name": 3,
+        "batch": 3,
+        "net_quantity": 7,
+        "use_by": 3
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          12,
+          18
+        ],
+        "biscuits": [
+          15,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          15,
+          16
+        ],
+        "grocery": [
+          30,
+          34
+        ],
+        "household": [
+          14,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          29,
+          35
+        ]
+      },
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "146/146",
+      "evidence_mapped_ok": 146,
+      "evidence_mapped_total": 146,
+      "latency_mean_ms": 2212.0,
+      "latency_median_ms": 2179.7,
+      "latency_p95_ms": 2671.7,
+      "peak_rss_mb": 34.9,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX001",
+          "manufacture_date",
+          "2026-01-11",
+          ""
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          ""
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX010",
+          "mrp",
+          [
+            "173.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "net_quantity",
+          [
+            "150",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX016",
+          "mrp",
+          [
+            "94.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX021",
+          "mrp",
+          [
+            "179.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          ""
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "mrp",
+          [
+            "38.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          ""
+        ],
+        [
+          "LSX037",
+          "mrp",
+          [
+            "89.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX043",
+          "mrp",
+          [
+            "191.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "50.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          ""
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "164.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "500"
+        ]
+      ],
+      "run_label": "p4_tesseract_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 52,
+      "raw_ocr_accuracy_pct": 88.14,
+      "exact_fields": 52,
+      "total_fields": 59,
+      "exact_accuracy_pct": 88.14,
+      "outcome_buckets": {
+        "correct_verified": 49,
+        "correct_unverified": 3,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 1,
+        "missing": 6
+      },
+      "conflicting_count": 1,
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 49,
+      "automated_acceptance_coverage_pct": 83.05,
+      "legacy_score_py_exact": 52,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          9,
+          10
+        ],
+        "mrp": [
+          5,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "mrp": [
+          5,
+          9
+        ],
+        "net_quantity": [
+          9,
+          10
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "net_quantity": 3,
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 4,
+        "batch": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          4,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          10,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "53/53",
+      "evidence_mapped_ok": 53,
+      "evidence_mapped_total": 53,
+      "latency_mean_ms": 2222.5,
+      "latency_median_ms": 2247.8,
+      "latency_p95_ms": 2713.5,
+      "peak_rss_mb": 34.6,
+      "misses": [
+        [
+          "LSX002",
+          "net_quantity",
+          [
+            "80",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          ""
+        ],
+        [
+          "LSX015",
+          "mrp",
+          [
+            "77.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX031",
+          "mrp",
+          [
+            "168.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "run_label": "p4_tesseract_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 49,
+      "raw_ocr_accuracy_pct": 83.05,
+      "exact_fields": 49,
+      "total_fields": 59,
+      "exact_accuracy_pct": 83.05,
+      "outcome_buckets": {
+        "correct_verified": 45,
+        "correct_unverified": 4,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 10
+      },
+      "conflicting_count": 5,
+      "unverified_count": 14,
+      "unverified_rate_pct": 23.73,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 45,
+      "automated_acceptance_coverage_pct": 76.27,
+      "legacy_score_py_exact": 47,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          6,
+          9
+        ],
+        "mrp": [
+          5,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "mrp": [
+          5,
+          10
+        ],
+        "net_quantity": [
+          7,
+          9
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "net_quantity": 5,
+        "batch": 1,
+        "mrp": 5,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          4,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          9,
+          12
+        ],
+        "household": [
+          4,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          10,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "49/49",
+      "evidence_mapped_ok": 49,
+      "evidence_mapped_total": 49,
+      "latency_mean_ms": 2088.5,
+      "latency_median_ms": 2025.4,
+      "latency_p95_ms": 2577.3,
+      "peak_rss_mb": 35.9,
+      "misses": [
+        [
+          "LSX003",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX024",
+          "mrp",
+          [
+            "49.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX036",
+          "net_quantity",
+          [
+            "100",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          ""
+        ],
+        [
+          "LSX045",
+          "mrp",
+          [
+            "44.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "run_label": "p4_tesseract_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 150,
+      "raw_ocr_accuracy_pct": 88.24,
+      "exact_fields": 152,
+      "total_fields": 170,
+      "exact_accuracy_pct": 89.41,
+      "outcome_buckets": {
+        "correct_verified": 139,
+        "correct_unverified": 13,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 18
+      },
+      "conflicting_count": 4,
+      "unverified_count": 31,
+      "unverified_rate_pct": 18.24,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 139,
+      "automated_acceptance_coverage_pct": 81.76,
+      "legacy_score_py_exact": 151,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field": {
+        "batch": [
+          30,
+          30
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "product_name": [
+          26,
+          30
+        ],
+        "use_by": [
+          25,
+          28
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "net_quantity": 8,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          13,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          16,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          15,
+          16
+        ],
+        "snacks": [
+          30,
+          35
+        ]
+      },
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "152/152",
+      "evidence_mapped_ok": 152,
+      "evidence_mapped_total": 152,
+      "latency_mean_ms": 5603.8,
+      "latency_median_ms": 5668.6,
+      "latency_p95_ms": 6790.3,
+      "peak_rss_mb": 46.8,
+      "misses": [
+        [
+          "LSX001",
+          "mrp",
+          [
+            "20.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          ""
+        ],
+        [
+          "LSX004",
+          "mrp",
+          [
+            "71.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          ""
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX022",
+          "mrp",
+          [
+            "196.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          ""
+        ],
+        [
+          "LSX025",
+          "mrp",
+          [
+            "66.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX029",
+          "mrp",
+          [
+            "134.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          ""
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ],
+        [
+          "LSX046",
+          "mrp",
+          [
+            "61.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "50.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "125"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "164.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "500"
+        ]
+      ],
+      "run_label": "p4_fastapi_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 54,
+      "raw_ocr_accuracy_pct": 91.53,
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "outcome_buckets": {
+        "correct_verified": 52,
+        "correct_unverified": 3,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 1,
+        "missing": 3
+      },
+      "conflicting_count": 0,
+      "unverified_count": 7,
+      "unverified_rate_pct": 11.86,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 52,
+      "automated_acceptance_coverage_pct": 88.14,
+      "legacy_score_py_exact": 55,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          7,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "mrp": [
+          7,
+          9
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          11,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "evidence_mapped_ok": 56,
+      "evidence_mapped_total": 56,
+      "latency_mean_ms": 5449.8,
+      "latency_median_ms": 5163.4,
+      "latency_p95_ms": 6613.3,
+      "peak_rss_mb": 35.0,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          "2027-02-01"
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          ""
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX040",
+          "mrp",
+          [
+            "140.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "run_label": "p4_fastapi_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 51,
+      "raw_ocr_accuracy_pct": 86.44,
+      "exact_fields": 53,
+      "total_fields": 59,
+      "exact_accuracy_pct": 89.83,
+      "outcome_buckets": {
+        "correct_verified": 49,
+        "correct_unverified": 4,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 6
+      },
+      "conflicting_count": 4,
+      "unverified_count": 10,
+      "unverified_rate_pct": 16.95,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 49,
+      "automated_acceptance_coverage_pct": 83.05,
+      "legacy_score_py_exact": 51,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          8,
+          9
+        ],
+        "mrp": [
+          7,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          9,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "mrp": [
+          7,
+          10
+        ],
+        "net_quantity": [
+          9,
+          9
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 3,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "net_quantity": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          5,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          5,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "53/53",
+      "evidence_mapped_ok": 53,
+      "evidence_mapped_total": 53,
+      "latency_mean_ms": 5485.7,
+      "latency_median_ms": 5267.0,
+      "latency_p95_ms": 6509.4,
+      "peak_rss_mb": 34.8,
+      "misses": [
+        [
+          "LSX007",
+          "mrp",
+          [
+            "122.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX028",
+          "mrp",
+          [
+            "117.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          ""
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "run_label": "p4_fastapi_baseline",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "3bd490320cfcebff34c77f7cfe608eb2cf5b8b82"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 150,
+      "raw_ocr_accuracy_pct": 88.24,
+      "exact_fields": 158,
+      "total_fields": 170,
+      "exact_accuracy_pct": 92.94,
+      "outcome_buckets": {
+        "correct_verified": 139,
+        "correct_unverified": 19,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 12
+      },
+      "conflicting_count": 4,
+      "unverified_count": 31,
+      "unverified_rate_pct": 18.24,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 139,
+      "automated_acceptance_coverage_pct": 81.76,
+      "legacy_score_py_exact": 157,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          25,
+          27
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field": {
+        "batch": [
+          30,
+          30
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "product_name": [
+          26,
+          30
+        ],
+        "use_by": [
+          25,
+          28
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "net_quantity": 8,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          15,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          17,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          16,
+          16
+        ],
+        "snacks": [
+          32,
+          35
+        ]
+      },
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "158/158",
+      "evidence_mapped_ok": 158,
+      "evidence_mapped_total": 158,
+      "latency_mean_ms": 4194.4,
+      "latency_median_ms": 4099.6,
+      "latency_p95_ms": 5392.0,
+      "peak_rss_mb": 47.0,
+      "misses": [
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          ""
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          ""
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          ""
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          ""
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          ""
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "50.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "125"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "164.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "500"
+        ]
+      ],
+      "run_label": "p45_fastapi",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 54,
+      "raw_ocr_accuracy_pct": 91.53,
+      "exact_fields": 56,
+      "total_fields": 59,
+      "exact_accuracy_pct": 94.92,
+      "outcome_buckets": {
+        "correct_verified": 52,
+        "correct_unverified": 4,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 3
+      },
+      "conflicting_count": 0,
+      "unverified_count": 7,
+      "unverified_rate_pct": 11.86,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 52,
+      "automated_acceptance_coverage_pct": 88.14,
+      "legacy_score_py_exact": 56,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          8,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "mrp": [
+          8,
+          9
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          12,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "evidence_mapped_ok": 56,
+      "evidence_mapped_total": 56,
+      "latency_mean_ms": 3823.9,
+      "latency_median_ms": 3928.9,
+      "latency_p95_ms": 4341.5,
+      "peak_rss_mb": 34.9,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          ""
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          ""
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "run_label": "p45_fastapi",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 51,
+      "raw_ocr_accuracy_pct": 86.44,
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "outcome_buckets": {
+        "correct_verified": 50,
+        "correct_unverified": 5,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 4
+      },
+      "conflicting_count": 3,
+      "unverified_count": 9,
+      "unverified_rate_pct": 15.25,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 50,
+      "automated_acceptance_coverage_pct": 84.75,
+      "legacy_score_py_exact": 54,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          8,
+          9
+        ],
+        "mrp": [
+          9,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "mrp": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          9,
+          9
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 2,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "net_quantity": 3,
+        "product_name": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          6,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          5,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          12,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "55/55",
+      "evidence_mapped_ok": 55,
+      "evidence_mapped_total": 55,
+      "latency_mean_ms": 4107.2,
+      "latency_median_ms": 4060.2,
+      "latency_p95_ms": 5930.6,
+      "peak_rss_mb": 35.0,
+      "misses": [
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          ""
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "run_label": "p45_fastapi",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "development",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 150,
+      "raw_ocr_accuracy_pct": 88.24,
+      "exact_fields": 158,
+      "total_fields": 170,
+      "exact_accuracy_pct": 92.94,
+      "outcome_buckets": {
+        "correct_verified": 144,
+        "correct_unverified": 14,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 1,
+        "missing": 11
+      },
+      "conflicting_count": 3,
+      "unverified_count": 26,
+      "unverified_rate_pct": 15.29,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 144,
+      "automated_acceptance_coverage_pct": 84.71,
+      "legacy_score_py_exact": 158,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          26,
+          30
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "use_by": [
+          25,
+          28
+        ],
+        "batch": [
+          30,
+          30
+        ]
+      },
+      "per_field": {
+        "batch": [
+          30,
+          30
+        ],
+        "manufacture_date": [
+          26,
+          28
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "net_quantity": [
+          26,
+          27
+        ],
+        "product_name": [
+          26,
+          30
+        ],
+        "use_by": [
+          25,
+          28
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "product_name": 4,
+        "use_by": 3,
+        "batch": 2,
+        "manufacture_date": 2,
+        "net_quantity": 3
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          15,
+          18
+        ],
+        "biscuits": [
+          16,
+          17
+        ],
+        "cosmetics": [
+          17,
+          17
+        ],
+        "dairy": [
+          16,
+          16
+        ],
+        "grocery": [
+          31,
+          34
+        ],
+        "household": [
+          15,
+          17
+        ],
+        "imported": [
+          16,
+          16
+        ],
+        "snacks": [
+          32,
+          35
+        ]
+      },
+      "absent_handling": {
+        "total": 6,
+        "correctly_empty": 6,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 4,
+        "flagged_or_multi": 4,
+        "false_pass": 0
+      },
+      "evidence_mapped": "159/159",
+      "evidence_mapped_ok": 159,
+      "evidence_mapped_total": 159,
+      "latency_mean_ms": 3384.2,
+      "latency_median_ms": 3074.8,
+      "latency_p95_ms": 5121.2,
+      "peak_rss_mb": 751.6,
+      "misses": [
+        [
+          "LSX004",
+          "product_name",
+          "Salted Peanuts",
+          ""
+        ],
+        [
+          "LSX005",
+          "product_name",
+          "Chilli Sticks",
+          ""
+        ],
+        [
+          "LSX009",
+          "mrp",
+          [
+            "156.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX012",
+          "use_by",
+          "2027-03-22",
+          "2027-03-02"
+        ],
+        [
+          "LSX022",
+          "manufacture_date",
+          "2026-04-15",
+          ""
+        ],
+        [
+          "LSX022",
+          "use_by",
+          "2027-04-15",
+          ""
+        ],
+        [
+          "LSX025",
+          "product_name",
+          "Grape Juice",
+          ""
+        ],
+        [
+          "LSX034",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX035",
+          "product_name",
+          "Assam Tea",
+          ""
+        ],
+        [
+          "LSX039",
+          "mrp",
+          [
+            "123.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "LSX042",
+          "manufacture_date",
+          "2026-06-18",
+          ""
+        ],
+        [
+          "LSX042",
+          "use_by",
+          "2027-06-18",
+          ""
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX005",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "LSX013",
+          "mrp",
+          "conflicting_mrp",
+          "50.50"
+        ],
+        [
+          "LSX017",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX017",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX030",
+          "net_quantity",
+          "conflicting_quantity",
+          "125"
+        ],
+        [
+          "LSX038",
+          "manufacture_date",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX038",
+          "use_by",
+          "missing_dates",
+          null
+        ],
+        [
+          "LSX041",
+          "mrp",
+          "conflicting_mrp",
+          "164.50"
+        ],
+        [
+          "LSX047",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ],
+        [
+          "LSX050",
+          "net_quantity",
+          "conflicting_quantity",
+          "500"
+        ]
+      ],
+      "run_label": "p45_hybrid_rec_only",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "calibration",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 54,
+      "raw_ocr_accuracy_pct": 91.53,
+      "exact_fields": 56,
+      "total_fields": 59,
+      "exact_accuracy_pct": 94.92,
+      "outcome_buckets": {
+        "correct_verified": 53,
+        "correct_unverified": 3,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 3
+      },
+      "conflicting_count": 0,
+      "unverified_count": 6,
+      "unverified_rate_pct": 10.17,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 53,
+      "automated_acceptance_coverage_pct": 89.83,
+      "legacy_score_py_exact": 56,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "mrp": [
+          8,
+          9
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          10,
+          10
+        ],
+        "mrp": [
+          8,
+          9
+        ],
+        "net_quantity": [
+          10,
+          10
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "use_by": 1,
+        "product_name": 1,
+        "mrp": 3,
+        "net_quantity": 1
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          6,
+          6
+        ],
+        "biscuits": [
+          5,
+          6
+        ],
+        "cosmetics": [
+          5,
+          5
+        ],
+        "dairy": [
+          5,
+          6
+        ],
+        "grocery": [
+          12,
+          12
+        ],
+        "household": [
+          6,
+          6
+        ],
+        "imported": [
+          6,
+          6
+        ],
+        "snacks": [
+          11,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "56/56",
+      "evidence_mapped_ok": 56,
+      "evidence_mapped_total": 56,
+      "latency_mean_ms": 3249.5,
+      "latency_median_ms": 3057.1,
+      "latency_p95_ms": 6073.5,
+      "peak_rss_mb": 521.2,
+      "misses": [
+        [
+          "LSX002",
+          "use_by",
+          "2027-02-12",
+          ""
+        ],
+        [
+          "LSX015",
+          "product_name",
+          "Wheat Digestives",
+          ""
+        ],
+        [
+          "LSX019",
+          "mrp",
+          [
+            "145.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX027",
+          "mrp",
+          "missing_mrp",
+          null
+        ]
+      ],
+      "run_label": "p45_hybrid_rec_only",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Synthetic_v1",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 10,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 51,
+      "raw_ocr_accuracy_pct": 86.44,
+      "exact_fields": 55,
+      "total_fields": 59,
+      "exact_accuracy_pct": 93.22,
+      "outcome_buckets": {
+        "correct_verified": 51,
+        "correct_unverified": 4,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 0,
+        "missing": 4
+      },
+      "conflicting_count": 3,
+      "unverified_count": 8,
+      "unverified_rate_pct": 13.56,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 51,
+      "automated_acceptance_coverage_pct": 86.44,
+      "legacy_score_py_exact": 54,
+      "legacy_score_py_per_field": {
+        "product_name": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          8,
+          9
+        ],
+        "mrp": [
+          9,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ],
+        "batch": [
+          10,
+          10
+        ]
+      },
+      "per_field": {
+        "batch": [
+          10,
+          10
+        ],
+        "manufacture_date": [
+          9,
+          10
+        ],
+        "mrp": [
+          9,
+          10
+        ],
+        "net_quantity": [
+          9,
+          9
+        ],
+        "product_name": [
+          9,
+          10
+        ],
+        "use_by": [
+          9,
+          10
+        ]
+      },
+      "per_field_unverified": {
+        "batch": 1,
+        "mrp": 2,
+        "manufacture_date": 1,
+        "use_by": 1,
+        "product_name": 1,
+        "net_quantity": 2
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          5,
+          5
+        ],
+        "biscuits": [
+          6,
+          6
+        ],
+        "cosmetics": [
+          6,
+          6
+        ],
+        "dairy": [
+          6,
+          6
+        ],
+        "grocery": [
+          10,
+          12
+        ],
+        "household": [
+          5,
+          6
+        ],
+        "imported": [
+          5,
+          6
+        ],
+        "snacks": [
+          12,
+          12
+        ]
+      },
+      "absent_handling": {
+        "total": 1,
+        "correctly_empty": 1,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 0,
+        "flagged_or_multi": 0,
+        "false_pass": 0
+      },
+      "evidence_mapped": "55/55",
+      "evidence_mapped_ok": 55,
+      "evidence_mapped_total": 55,
+      "latency_mean_ms": 3609.0,
+      "latency_median_ms": 3321.5,
+      "latency_p95_ms": 6533.9,
+      "peak_rss_mb": 713.1,
+      "misses": [
+        [
+          "LSX032",
+          "manufacture_date",
+          "2026-05-25",
+          ""
+        ],
+        [
+          "LSX032",
+          "use_by",
+          "2027-05-25",
+          ""
+        ],
+        [
+          "LSX045",
+          "product_name",
+          "Dish Bar",
+          ""
+        ],
+        [
+          "LSX049",
+          "mrp",
+          [
+            "112.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "LSX024",
+          "net_quantity",
+          "missing_quantity",
+          null
+        ]
+      ],
+      "run_label": "p45_hybrid_rec_only",
+      "evaluation_class": "previously_examined",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Challenge_v2b",
+      "engine": "tesseract_baseline",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 162,
+      "raw_ocr_accuracy_pct": 92.57,
+      "exact_fields": 162,
+      "total_fields": 175,
+      "exact_accuracy_pct": 92.57,
+      "outcome_buckets": {
+        "correct_verified": 153,
+        "correct_unverified": 9,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 2,
+        "missing": 11
+      },
+      "conflicting_count": 1,
+      "unverified_count": 22,
+      "unverified_rate_pct": 12.57,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 153,
+      "automated_acceptance_coverage_pct": 87.43,
+      "legacy_score_py_exact": null,
+      "legacy_score_py_per_field": null,
+      "per_field": {
+        "batch": [
+          28,
+          29
+        ],
+        "manufacture_date": [
+          30,
+          30
+        ],
+        "mrp": [
+          19,
+          27
+        ],
+        "net_quantity": [
+          28,
+          29
+        ],
+        "product_name": [
+          29,
+          30
+        ],
+        "use_by": [
+          28,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 11,
+        "use_by": 2,
+        "manufacture_date": 2,
+        "product_name": 2,
+        "batch": 1,
+        "net_quantity": 4
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          23,
+          24
+        ],
+        "biscuits": [
+          21,
+          24
+        ],
+        "cosmetics": [
+          22,
+          23
+        ],
+        "dairy": [
+          15,
+          17
+        ],
+        "grocery": [
+          22,
+          23
+        ],
+        "household": [
+          16,
+          18
+        ],
+        "imported": [
+          17,
+          18
+        ],
+        "snacks": [
+          26,
+          28
+        ]
+      },
+      "absent_handling": {
+        "total": 2,
+        "correctly_empty": 2,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 2,
+        "flagged_or_multi": 2,
+        "false_pass": 0
+      },
+      "evidence_mapped": "164/164",
+      "evidence_mapped_ok": 164,
+      "evidence_mapped_total": 164,
+      "latency_mean_ms": 1530.1,
+      "latency_median_ms": 1522.4,
+      "latency_p95_ms": 1652.5,
+      "peak_rss_mb": 44.1,
+      "misses": [
+        [
+          "CHV001",
+          "mrp",
+          [
+            "45.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV003",
+          "use_by",
+          "2027-05-12",
+          ""
+        ],
+        [
+          "CHV004",
+          "mrp",
+          [
+            "60",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV005",
+          "mrp",
+          [
+            "32.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV006",
+          "product_name",
+          "MeadowPure Ghee Jar",
+          "MeadowpPure Ghee Jar"
+        ],
+        [
+          "CHV010",
+          "mrp",
+          [
+            "240.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV014",
+          "mrp",
+          [
+            "110.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV014",
+          "batch",
+          "NV4113",
+          "NvV4113"
+        ],
+        [
+          "CHV015",
+          "use_by",
+          "2027-05-24",
+          ""
+        ],
+        [
+          "CHV018",
+          "net_quantity",
+          [
+            "300",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV019",
+          "mrp",
+          [
+            "150.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV024",
+          "mrp",
+          [
+            "178.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV030",
+          "mrp",
+          [
+            "79.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "CHV020",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "CHV021",
+          "batch",
+          "missing_batch",
+          null
+        ],
+        [
+          "CHV022",
+          "mrp",
+          "conflict_mrp",
+          "42.00"
+        ],
+        [
+          "CHV023",
+          "net_quantity",
+          "conflict_qty",
+          "200"
+        ]
+      ],
+      "run_label": "p45_tesseract_baseline",
+      "evaluation_class": "independent_synthetic_held_out",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Challenge_v2b",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 160,
+      "raw_ocr_accuracy_pct": 91.43,
+      "exact_fields": 168,
+      "total_fields": 175,
+      "exact_accuracy_pct": 96.0,
+      "outcome_buckets": {
+        "correct_verified": 152,
+        "correct_unverified": 16,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 2,
+        "missing": 5
+      },
+      "conflicting_count": 1,
+      "unverified_count": 23,
+      "unverified_rate_pct": 13.14,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 152,
+      "automated_acceptance_coverage_pct": 86.86,
+      "legacy_score_py_exact": null,
+      "legacy_score_py_per_field": null,
+      "per_field": {
+        "batch": [
+          29,
+          29
+        ],
+        "manufacture_date": [
+          30,
+          30
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "net_quantity": [
+          28,
+          29
+        ],
+        "product_name": [
+          28,
+          30
+        ],
+        "use_by": [
+          28,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "use_by": 2,
+        "manufacture_date": 1,
+        "product_name": 3,
+        "batch": 1,
+        "net_quantity": 4
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          23,
+          24
+        ],
+        "biscuits": [
+          22,
+          24
+        ],
+        "cosmetics": [
+          23,
+          23
+        ],
+        "dairy": [
+          16,
+          17
+        ],
+        "grocery": [
+          23,
+          23
+        ],
+        "household": [
+          17,
+          18
+        ],
+        "imported": [
+          16,
+          18
+        ],
+        "snacks": [
+          28,
+          28
+        ]
+      },
+      "absent_handling": {
+        "total": 2,
+        "correctly_empty": 2,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 2,
+        "flagged_or_multi": 2,
+        "false_pass": 0
+      },
+      "evidence_mapped": "170/170",
+      "evidence_mapped_ok": 170,
+      "evidence_mapped_total": 170,
+      "latency_mean_ms": 2877.4,
+      "latency_median_ms": 2689.1,
+      "latency_p95_ms": 3727.7,
+      "peak_rss_mb": 46.1,
+      "misses": [
+        [
+          "CHV003",
+          "use_by",
+          "2027-05-12",
+          ""
+        ],
+        [
+          "CHV004",
+          "mrp",
+          [
+            "60",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV006",
+          "product_name",
+          "MeadowPure Ghee Jar",
+          "MeadowpPure Ghee Jar"
+        ],
+        [
+          "CHV014",
+          "mrp",
+          [
+            "110.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV015",
+          "product_name",
+          "AlpenKraft Dark Choc",
+          "AlpenkKraft Dark Choc"
+        ],
+        [
+          "CHV015",
+          "use_by",
+          "2027-05-24",
+          ""
+        ],
+        [
+          "CHV028",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "CHV020",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "CHV021",
+          "batch",
+          "missing_batch",
+          null
+        ],
+        [
+          "CHV022",
+          "mrp",
+          "conflict_mrp",
+          "42.00"
+        ],
+        [
+          "CHV023",
+          "net_quantity",
+          "conflict_qty",
+          "200"
+        ]
+      ],
+      "run_label": "p45_fastapi",
+      "evaluation_class": "independent_synthetic_held_out",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Challenge_v2b",
+      "engine": "hybrid",
+      "mode": "direct",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 160,
+      "raw_ocr_accuracy_pct": 91.43,
+      "exact_fields": 167,
+      "total_fields": 175,
+      "exact_accuracy_pct": 95.43,
+      "outcome_buckets": {
+        "correct_verified": 156,
+        "correct_unverified": 11,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 2,
+        "missing": 6
+      },
+      "conflicting_count": 1,
+      "unverified_count": 19,
+      "unverified_rate_pct": 10.86,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 156,
+      "automated_acceptance_coverage_pct": 89.14,
+      "legacy_score_py_exact": null,
+      "legacy_score_py_per_field": null,
+      "per_field": {
+        "batch": [
+          29,
+          29
+        ],
+        "manufacture_date": [
+          30,
+          30
+        ],
+        "mrp": [
+          25,
+          27
+        ],
+        "net_quantity": [
+          27,
+          29
+        ],
+        "product_name": [
+          28,
+          30
+        ],
+        "use_by": [
+          28,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 8,
+        "use_by": 2,
+        "manufacture_date": 1,
+        "product_name": 3,
+        "batch": 1,
+        "net_quantity": 4
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          23,
+          24
+        ],
+        "biscuits": [
+          21,
+          24
+        ],
+        "cosmetics": [
+          23,
+          23
+        ],
+        "dairy": [
+          16,
+          17
+        ],
+        "grocery": [
+          23,
+          23
+        ],
+        "household": [
+          17,
+          18
+        ],
+        "imported": [
+          16,
+          18
+        ],
+        "snacks": [
+          28,
+          28
+        ]
+      },
+      "absent_handling": {
+        "total": 2,
+        "correctly_empty": 2,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 2,
+        "flagged_or_multi": 2,
+        "false_pass": 0
+      },
+      "evidence_mapped": "169/169",
+      "evidence_mapped_ok": 169,
+      "evidence_mapped_total": 169,
+      "latency_mean_ms": 2392.1,
+      "latency_median_ms": 2232.1,
+      "latency_p95_ms": 4057.5,
+      "peak_rss_mb": 928.0,
+      "misses": [
+        [
+          "CHV003",
+          "use_by",
+          "2027-05-12",
+          ""
+        ],
+        [
+          "CHV004",
+          "mrp",
+          [
+            "60",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV006",
+          "product_name",
+          "MeadowPure Ghee Jar",
+          "MeadowpPure Ghee Jar"
+        ],
+        [
+          "CHV014",
+          "mrp",
+          [
+            "110.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV015",
+          "product_name",
+          "AlpenKraft Dark Choc",
+          "AlpenkKraft Dark Choc"
+        ],
+        [
+          "CHV015",
+          "use_by",
+          "2027-05-24",
+          ""
+        ],
+        [
+          "CHV018",
+          "net_quantity",
+          [
+            "300",
+            "g"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV028",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "CHV020",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "CHV021",
+          "batch",
+          "missing_batch",
+          null
+        ],
+        [
+          "CHV022",
+          "mrp",
+          "conflict_mrp",
+          "42.00"
+        ],
+        [
+          "CHV023",
+          "net_quantity",
+          "conflict_qty",
+          "200"
+        ]
+      ],
+      "run_label": "p45_hybrid_rec_only",
+      "evaluation_class": "independent_synthetic_held_out",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    },
+    {
+      "source_type": "SYNTHETIC",
+      "dataset": "LabelSure_Challenge_v2",
+      "engine": "fastapi",
+      "mode": "api",
+      "split": "test",
+      "threshold": 0.85,
+      "products": 30,
+      "missing_products": [],
+      "raw_ocr_exact_fields": 158,
+      "raw_ocr_accuracy_pct": 90.29,
+      "exact_fields": 160,
+      "total_fields": 175,
+      "exact_accuracy_pct": 91.43,
+      "outcome_buckets": {
+        "correct_verified": 151,
+        "correct_unverified": 9,
+        "incorrect_accepted": 0,
+        "incorrect_unverified": 1,
+        "missing": 14
+      },
+      "conflicting_count": 5,
+      "unverified_count": 24,
+      "unverified_rate_pct": 13.71,
+      "false_pass_count": 0,
+      "automated_acceptance_count": 151,
+      "automated_acceptance_coverage_pct": 86.29,
+      "legacy_score_py_exact": null,
+      "legacy_score_py_per_field": null,
+      "per_field": {
+        "batch": [
+          29,
+          29
+        ],
+        "manufacture_date": [
+          30,
+          30
+        ],
+        "mrp": [
+          16,
+          27
+        ],
+        "net_quantity": [
+          27,
+          29
+        ],
+        "product_name": [
+          30,
+          30
+        ],
+        "use_by": [
+          28,
+          30
+        ]
+      },
+      "per_field_unverified": {
+        "mrp": 12,
+        "use_by": 2,
+        "manufacture_date": 1,
+        "product_name": 4,
+        "net_quantity": 5
+      },
+      "per_field_false_pass": {},
+      "per_category": {
+        "beverages": [
+          19,
+          24
+        ],
+        "biscuits": [
+          22,
+          24
+        ],
+        "cosmetics": [
+          22,
+          23
+        ],
+        "dairy": [
+          16,
+          17
+        ],
+        "grocery": [
+          21,
+          23
+        ],
+        "household": [
+          17,
+          18
+        ],
+        "imported": [
+          16,
+          18
+        ],
+        "snacks": [
+          27,
+          28
+        ]
+      },
+      "absent_handling": {
+        "total": 2,
+        "correctly_empty": 2,
+        "false_pass": 0
+      },
+      "conflict_handling": {
+        "total": 2,
+        "flagged_or_multi": 2,
+        "false_pass": 0
+      },
+      "evidence_mapped": "161/161",
+      "evidence_mapped_ok": 161,
+      "evidence_mapped_total": 161,
+      "latency_mean_ms": 3028.8,
+      "latency_median_ms": 2962.1,
+      "latency_p95_ms": 4387.9,
+      "peak_rss_mb": 46.3,
+      "misses": [
+        [
+          "CHV001",
+          "mrp",
+          [
+            "45.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV003",
+          "use_by",
+          "2027-05-12",
+          ""
+        ],
+        [
+          "CHV004",
+          "mrp",
+          [
+            "60",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV005",
+          "mrp",
+          [
+            "32.00",
+            "INR"
+          ],
+          [
+            "32.00",
+            ""
+          ]
+        ],
+        [
+          "CHV008",
+          "net_quantity",
+          [
+            "250",
+            "mL"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV008",
+          "mrp",
+          [
+            "129.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV010",
+          "mrp",
+          [
+            "240.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV012",
+          "mrp",
+          [
+            "195.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV014",
+          "mrp",
+          [
+            "110.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV015",
+          "use_by",
+          "2027-05-24",
+          ""
+        ],
+        [
+          "CHV019",
+          "mrp",
+          [
+            "150.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV024",
+          "mrp",
+          [
+            "178.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV026",
+          "mrp",
+          [
+            "649.00",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV028",
+          "net_quantity",
+          [
+            "1",
+            "L"
+          ],
+          [
+            "",
+            ""
+          ]
+        ],
+        [
+          "CHV028",
+          "mrp",
+          [
+            "118.50",
+            "INR"
+          ],
+          [
+            "",
+            ""
+          ]
+        ]
+      ],
+      "manual_review": [
+        [
+          "CHV020",
+          "mrp",
+          "missing_mrp",
+          null
+        ],
+        [
+          "CHV021",
+          "batch",
+          "missing_batch",
+          null
+        ],
+        [
+          "CHV022",
+          "mrp",
+          "conflict_mrp",
+          "42.00"
+        ],
+        [
+          "CHV023",
+          "net_quantity",
+          "conflict_qty",
+          "200"
+        ]
+      ],
+      "run_label": "p45_fastapi_tofu_negctrl",
+      "evaluation_class": "negative_control_missing_glyph",
+      "frozen_commit": "61267ce40d06c5c8ff1f18e706443a57d7f73169"
+    }
+  ]
+}

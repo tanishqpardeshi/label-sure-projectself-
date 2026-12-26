@@ -1,0 +1,26 @@
+{
+  "dataset_version": "1.0",
+  "target_products": 50,
+  "target_images": 150,
+  "source_notice": "Template only — replace with authorized local records in a gitignored *.local.json manifest.",
+  "entries": [
+    {
+      "product_id": "PROD-001",
+      "image_path": "real/PROD-001/front.jpg",
+      "side": "Front",
+      "category": "snacks",
+      "languages": ["eng"],
+      "quality_label": "clean",
+      "source_type": "real",
+      "split": "dev",
+      "validation_status": "pending",
+      "expected_fields": {
+        "product_name": ["Example Snack", ""],
+        "net_quantity": ["120", "g"]
+      },
+      "evidence_boxes": {
+        "net_quantity": [0.1, 0.5, 0.3, 0.08]
+      }
+    }
+  ]
+}
