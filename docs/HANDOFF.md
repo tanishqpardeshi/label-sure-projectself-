@@ -1,3 +1,5 @@
+**26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
+
 ## GitHub CI Repair & Branch Stabilization (Dec 25, 2026)
 
 - **PR #2 (`feature/phase-4-5-ocr-optimization` @ `eacd27b21b463c0c321df15d481cd9e402f41c6b`)**: **GREEN on GitHub Actions** (`verify` pass on `push` `51791127601` & `pull_request` `51791131934`).

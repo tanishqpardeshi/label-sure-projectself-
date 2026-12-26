@@ -26,3 +26,6 @@
 Verified through npm test (12 passing), lint and production build including both TypeScript checks. Express and India.tsx now support per-provision versioned annotations, separate administrator review with a reason, and audit records. Only accepted guidance within inclusive dates and territory enters new reports for non-excluded definitions. Older reports remain frozen. Legacy unreviewed notes remain in administrator history. Accepted notes coexist when their periods overlap. The shared demo has one administrator, so use two provisioned accounts for review. The Python API retains its separate note workflow.
 
 Verified — independently reviewed replacements and withdrawals retire the selected note from the effective date. Audit history and saved reports remain intact. Guidance cannot change demo verdicts. Node HTTP and two-account Chromium review tests passed, along with TypeScript, lint and production build. Production PostgreSQL/MinIO integration remains pending. Qualified legal approval is blocked on external review.
+
+## 26 December 2026 · Prompt 0
+[Inspection work log](INSPECTION_TRACKER.md#checkpoint-log) continues Phase 5. The Phase 3 blocker list predates the deployment readiness update. Keep the Express and FastAPI parity work separate.

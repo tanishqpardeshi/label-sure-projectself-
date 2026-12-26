@@ -1,3 +1,5 @@
+**26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
+
 # Verification index
 
 For Phase 2 status and `LS-DEV-001` v1.0 traceability (`LS-01`–`LS-63`, `R-01`–`R-13`), see [IMPLEMENTATION_AUDIT.md](IMPLEMENTATION_AUDIT.md), [TEST_RESULTS.md](TEST_RESULTS.md), [REMAINING_BLOCKERS.md](REMAINING_BLOCKERS.md), [LOCAL_SETUP.md](LOCAL_SETUP.md), [DEPLOYMENT_READINESS.md](DEPLOYMENT_READINESS.md), [feature-matrix.md](feature-matrix.md), [progress.md](progress.md), and [labelsure-reference.md](labelsure-reference.md).
