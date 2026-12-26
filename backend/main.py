@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     account,
+    admin_api,
     compliance_api,
     config,
     core,
@@ -105,6 +106,7 @@ async def protection(request: Request, call_next):
 app.include_router(operations.router)
 app.include_router(special.router)
 app.include_router(account.router)
+app.include_router(admin_api.router)
 app.include_router(review.router)
 app.include_router(india.router)
 app.include_router(compliance_api.router)

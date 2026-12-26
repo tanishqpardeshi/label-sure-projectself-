@@ -1,6 +1,15 @@
-**Latest verified code 17a69eb** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · 239 Python and 24 Node passed. Prompt 5 full-stack work remains.
+**Latest merged `main`: `e2efa6d` (PR #4)** · **Active PR branch: `feature/phase-5-6-fastapi-parity`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `243` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
 
-**26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
+## Phase 5.6 FastAPI Admin Parity & Prompt 5 Verification (Dec 26, 2026)
+
+- **PR #4 (`feature/inspection-evidence` → `main`)**: **MERGED** at **`e2efa6dcafc4a28beafe482405825235dd44039e`** (`pull_request` CI `51923628370` & post-merge `main` CI `51923969740` success; source branch preserved).
+- **FastAPI Admin Parity (`feature/phase-5-6-fastapi-parity`)**: Added [`backend/admin_api.py`](../backend/admin_api.py), mounted in [`backend/main.py`](../backend/main.py), with [`tests/test_admin_api.py`](../tests/test_admin_api.py) (`4/4`). Covers maintainer-only `/api/users` (`GET`/`POST`/`PATCH`), `/api/audit` (`GET`), `/api/privacy` (`GET`/`PUT`/`POST /cleanup`/`DELETE /{id}`) matching `server/admin.ts` & `Admin.tsx` (Argon2 hashing, session & `op_token` revocation, shared-byte preservation, `pending_cleanup` retry). Zero schema changes (`alembic` `a9f3e2c1b4d8 → 755cb25bbd57 → a9f3e2c1b4d8` verified).
+- **Prompt 5 Two-Panel Live Stack**: `MRP: ₹ 40.00`, `Net quantity: 120 g`, `Unit price: Rs. 0.50/g`, cropped contact panel verified through FastAPI → worker → PostgreSQL 16 → MinIO → ReportLab PDF (`65,784` B, `5` pages, zero draft leakage), Draft Sandbox (`R-04 = Warning` + `R-09 = Unverified`, `"No approved applicable rules"`), linked rescan immutability, peer `404` (`5/5`), session revocation (`401`), and live `DELETE /api/privacy/{id}` (`200 confirmed`). Literal `Unit price: ₹ 0.50/g` safely yielded `Unverified` (Tesseract read `=`/`रे`; NCC rupee recheck is scoped to `mrp` only).
+- **Verified**: `scripts/verify.sh` + `ruff check backend tests benchmarks` + `npm run check`: **`243/243`** Python (host & Docker `labelsure:test`, 2 httpx2 warnings), **`24/24`** Node, **`4/4`** `test_engine_candidates.py`, `browser_suite.py`, `pilot_browser.py`, `review_browser.py`, `benchmark.py` (`30/30`, `120/120` denials), `confidentiality.py` (**`0` matches** in `244` tracked files), Playwright live FastAPI `#users`/`#audit`/`#privacy` (`desktop` & `360px` mobile, zero overflow).
+- **Still Blocked (NOT production ready)**: `0/45` legal approvals (`43/45` verified, `2/45` identified), `0/50` real package photos, physical scale/hardware, TLS/OIDC/SigNoz/backup rehearsal.
+- **Exact Next Checkpoint**: Review & merge the `feature/phase-5-6-fastapi-parity` PR into `main`, then pursue qualified legal review (`docs/LEGAL_REVIEW.csv`) and authorized real commercial package photos.
+
+---
 
 ## GitHub CI Repair & Branch Stabilization (Dec 25, 2026)
 

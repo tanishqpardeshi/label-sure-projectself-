@@ -1,6 +1,6 @@
-**Latest verified code 17a69eb** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · 239 Python and 24 Node passed. Prompt 5 full-stack work remains.
+**Latest merged `main`: `e2efa6d` (PR #4)** · **Active PR branch: `feature/phase-5-6-fastapi-parity`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `243` Python, `24` Node, `30/30` concurrent, `120/120` denials.
 
-**26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
+**26 Dec 2026 update** · PR #2, #3, and #4 merged into protected `main`. FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity and Prompt 5 synthetic two-panel verified on `feature/phase-5-6-fastapi-parity`. No production or legal approval.
 
 # Verification index
 
@@ -76,3 +76,5 @@ Verified OCR attempt limits, batch membership, analytics filters and suppression
 26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.
 
 26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.
+
+26 Dec · **Phase 5.6** on `feature/phase-5-6-fastapi-parity` (from merged `main` @ `e2efa6d`): FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity (`backend/admin_api.py`, `tests/test_admin_api.py` `4/4`) + live Prompt 5 synthetic two-panel (`Rs. 0.50/g` full E2E, literal `₹ 0.50/g` safely `Unverified`) + Playwright admin UI verified. `243` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [INSPECTION_TRACKER.md](INSPECTION_TRACKER.md#checkpoint-log).

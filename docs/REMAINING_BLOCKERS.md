@@ -12,7 +12,8 @@
 - ~~Synthetic `250 6` / `0 ६` OCR unit misses on `crackers.jpg`, `Zero-Quantity`, and `Assam Tea`~~ → **Resolved in Phase 4** via real pixel `--psm 7` crop re-OCR (`33/33` `samples/`, `23/23` unseen synthetic E2E).
 
 - ~~Unmounted legacy `frontend/src/Admin.tsx` & dropped `f716b2b` UI/server regressions~~ → **Resolved during CI Repair** (`Admin.tsx` mounted in `main.tsx`, `adminRoutes` restored in `server.ts`, `Login.tsx` a11y/validation, `Intake.tsx`/`server.ts` idempotent `request_id`, `Special.tsx`/`server.ts` complaint context, `data.ts`/`Account.tsx` timeout + `204` notice, `Report.tsx` `Retry PDF`/`JSON` timeout).
-- ~~GitHub Actions CI failures (`ENABLE_DEMO_ACCOUNTS`, browser selectors, confidentiality scan)~~ → **Resolved** on both `feature/phase-4-5-ocr-optimization` (PR #2 verified green on GitHub Actions) and `feature/phase-5-compliance-engine` (PR #3 verified locally; pushed run checked separately).
+- ~~GitHub Actions CI failures (`ENABLE_DEMO_ACCOUNTS`, browser selectors, confidentiality scan)~~ → **Resolved**; PR #2 (`1bd0e2f`), PR #3 (`1a074b0`), and PR #4 (`e2efa6d`) merged into protected `main`.
+- ~~FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity gap~~ → **Resolved in Phase 5.6** (`backend/admin_api.py`, `tests/test_admin_api.py` `4/4`, live PG/MinIO/Playwright verified; pending PR review).
 
 ## 2. Legal & Domain Review Blockers (`BLOCKED_LEGAL`)
 
@@ -28,6 +29,7 @@
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
 | Real commercial package photograph corpus (`0/50` products) | `LS-08`, `LS-09`, `TBD-04` | Collect authorized real-world photos (`50` products / `~150` package-side photos) to validate production accuracy and fit confidence calibration (`MIN_CALIBRATION_SAMPLES = 30`). |
+| Literal `₹` glyph OCR on `unit_price` lines (`=` / `रे`) | `LS-08`, `R-04` | NCC rupee glyph recheck in `backend/vision.py` currently covers `mrp` only; literal `Unit price: ₹ 0.50/g` safely stays `Unverified` (while `Rs. 0.50/g` parses cleanly). Extend to `unit_price` only after paired real-photo validation. |
 | Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`521–928 MB` rec-only; `~4.1–5.2 GiB` full) | `LS-08` (Hybrid option) | Allocate `>= 1.5 GiB` RAM per rec-only hybrid worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
 | Authorized barcode / GTIN product catalogue API | `LS-40` | Provide licensed API adapter & credentials before setting `ENABLE_PRODUCT_LOOKUP=1`. |
 | Live marketplace partner API & webhook contract | `LS-42`, `LS-43` | Provide partner credentials & sandbox contract before setting `ENABLE_MARKETPLACE=1`. |
@@ -43,4 +45,4 @@
 - Built-in remote browser webview proxy returned a synthetic `403` (empty non-JSON body) on `POST /api/demo`; real headless Chromium (Playwright), `curl`, and `httpx` all pass against `http://127.0.0.1:3000`.
 - `minio/minio` on Docker Hub and anonymous `quay.io/minio/minio` pulls were discontinued; `compose.yaml` uses public non-root Chainguard MinIO pinned by digest (`MINIO_IMAGE` override available).
 - `GEMINI_API_KEY` is **NOT** required for OCR, auth, rules, DB, storage, or PDF.
-- Default branch remains `feature/india-regulatory-guidance` (no `main` branch yet); PR #2 and PR #3 remain open and unmerged pending owner review.
+- Default branch is now protected **`main`** (`e2efa6d`, PR #2/#3/#4 merged); `feature/phase-5-6-fastapi-parity` PR awaits final review before merge.
