@@ -37,6 +37,12 @@ def detail(s, a):
     s.flush()
     d = summary(a)
     d["snapshot"] = a.snapshot
+    if a.snapshot:
+        from .compliance import enrich_snapshot_explainability
+
+        d["explainability"] = enrich_snapshot_explainability(a.snapshot)
+    else:
+        d["explainability"] = None
     d["images"] = (
         a.snapshot["images"]
         if a.snapshot

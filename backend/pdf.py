@@ -291,6 +291,10 @@ class _Report:
             _draw(self.c, MARGIN, self.y - 11, status, 10, COLORS[status], BOLD)
             self.text(check["title"], 11, NAVY, BOLD, indent=88)
             self.label(
+                "Rule / version",
+                f"{check['id']}    ·    v{check.get('version', self.s['version'])}    ·    Demo pack only (draft simulation excluded)",
+            )
+            self.label(
                 "Source",
                 f"{check['source']}   /   {check['clause']}    ·    {check['severity'].capitalize()}",
             )
@@ -320,10 +324,11 @@ class _Report:
             if not check["inputs"]:
                 self.label("Evidence", "No readable linked input.")
             self.label("Rationale", check["reason"])
+            self.label("Human review", "Required" if status != "Pass" else "Optional (demo check)")
             self.label("Next step", check["correction"], TEAL)
             self.y -= 7
         if self.s["exclusions"]:
-            self.heading("Excluded checks")
+            self.heading("Excluded checks (non-applicable / exempt)")
             for entry in self.s["exclusions"]:
                 self.label(entry["id"], f"{entry['title']}    ·    {entry['reason']}")
 

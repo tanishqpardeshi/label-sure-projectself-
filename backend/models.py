@@ -169,3 +169,78 @@ class Heartbeat(Base):
     __tablename__ = "heartbeat"
     id = C(String, primary_key=True)
     updated_at = C(String, nullable=False, default=now)
+
+
+class RegulatoryFramework(Row, Base):
+    __tablename__ = "regulatory_frameworks"
+    code = C(String, unique=True, nullable=False)
+    name = C(String, nullable=False)
+    authority = C(String, nullable=False)
+    jurisdiction = C(String, nullable=False, default="IN")
+    official_url = C(String, nullable=False, default="")
+
+
+class RegulatorySource(Row, Base):
+    __tablename__ = "regulatory_sources"
+    code = C(String, unique=True, nullable=False)
+    framework_code = C(FK("regulatory_frameworks.code"), nullable=False, index=True)
+    topic = C(String, nullable=False)
+    clause = C(String, nullable=False)
+    official_url = C(String, nullable=False, default="")
+    gazette_ref = C(String, nullable=False, default="")
+    amendment_ref = C(String, nullable=False, default="")
+    publication_date = C(String, nullable=False, default="")
+    effective_from = C(String, nullable=False, default="")
+    effective_to = C(String, nullable=False, default="")
+    source_status = C(String, nullable=False, default="SOURCE_PENDING")
+    implementation_status = C(String, nullable=False, default="IMPLEMENTED_DRAFT")
+    approval_status = C(String, nullable=False, default="PENDING_HUMAN_REVIEW")
+    meta = C(JSON, nullable=False, default=dict)
+
+
+class ComplianceRuleRecord(Row, Base):
+    __tablename__ = "compliance_rule_records"
+    rule_id = C(String, nullable=False, index=True)
+    version = C(Integer, nullable=False, default=1)
+    title = C(String, nullable=False)
+    framework_code = C(FK("regulatory_frameworks.code"), nullable=False, index=True)
+    source_code = C(FK("regulatory_sources.code"), nullable=False)
+    operator = C(String, nullable=False)
+    severity = C(String, nullable=False, default="advisory")
+    state = C(String, nullable=False, default="draft", index=True)
+    approval_status = C(String, nullable=False, default="PENDING_HUMAN_REVIEW")
+    definition = C(JSON, nullable=False)
+    applicability = C(JSON, nullable=False)
+    exemptions = C(JSON, nullable=False, default=list)
+    created_by = C(FK("users.id"))
+    submitted_by = C(FK("users.id"))
+    reviewer_id = C(FK("users.id"))
+    review_note = C(String, nullable=False, default="")
+    decided_at = C(String, nullable=False, default="")
+    published_at = C(String, nullable=False, default="")
+    __table_args__ = (
+        Index("ix_compliance_rule_ver", "rule_id", "version", unique=True),
+    )
+
+
+class RuleTestFixture(Row, Base):
+    __tablename__ = "rule_test_fixtures"
+    rule_record_id = C(FK("compliance_rule_records.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = C(String, nullable=False)
+    input_payload = C(JSON, nullable=False)
+    context = C(JSON, nullable=False)
+    expected_outcome = C(String, nullable=False)
+    last_actual = C(String, nullable=False, default="")
+    last_passed = C(Boolean)
+    last_run_at = C(String, nullable=False, default="")
+
+
+class ComplianceApproval(Row, Base):
+    __tablename__ = "compliance_approvals"
+    rule_record_id = C(FK("compliance_rule_records.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_id = C(FK("users.id"), nullable=False)
+    action = C(String, nullable=False)
+    reason = C(String, nullable=False, default="")
+    previous_state = C(String, nullable=False, default="")
+    new_state = C(String, nullable=False, default="")
+

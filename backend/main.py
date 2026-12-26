@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from . import (
     account,
+    compliance_api,
     config,
     core,
     identity,
@@ -106,6 +107,7 @@ app.include_router(special.router)
 app.include_router(account.router)
 app.include_router(review.router)
 app.include_router(india.router)
+app.include_router(compliance_api.router)
 identity.install(app)
 
 S = Depends(core.db)
@@ -207,7 +209,7 @@ def ready(s: Session = S, user=U):
                 (
                     "Rule library",
                     "Demo only",
-                    "No reviewed rule pack has been approved.",
+                    (lambda c: f"{c['source_verified']}/{c['sources_total']} sources verified, {c['rule_families_implemented']} draft families, {c['rules_approved']} approved, {c['rules_active']} active.")(compliance_api.registry_counts(s)),
                 ),
                 (
                     "Private storage",

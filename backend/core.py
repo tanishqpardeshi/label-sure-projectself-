@@ -85,6 +85,9 @@ def bootstrap():
                 if not s.scalar(select(User).filter_by(email=email)):
                     s.add(User(role=role, email=email, name=name))
         s.commit()
+        from .compliance_api import seed_regulatory_registry
+
+        seed_regulatory_registry(s)
 
 
 def definitions(s, pack):
