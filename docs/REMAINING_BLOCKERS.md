@@ -28,7 +28,9 @@
 
 | Blocker | Affected IDs | Required Action |
 |---|---|---|
-| Real commercial package photograph corpus (`0/50` products) | `LS-08`, `LS-09`, `TBD-04` | Collect authorized real-world photos (`50` products / `~150` package-side photos) to validate production accuracy and fit confidence calibration (`MIN_CALIBRATION_SAMPLES = 30`). |
+| Real commercial package ground truth (`0/50` human-verified independent products; `132` public-web OFF images pre-annotated, `0` verified) | `LS-08`, `LS-09`, `TBD-04` | Phase 6.2 acquired `49` Indian `890*` OFF products (`132` usable panels, `PENDING_HUMAN_VERIFICATION`). Human-verify transcripts (especially sparse LMPC fields like `MRP`, `unit_sale_price`, `country_of_origin`) and supplement with targeted back-panel / smartphone validation photos before calibrating (`MIN_CALIBRATION_SAMPLES = 30`). |
+| Real-photo Tesseract `eng+hin` latency (`8.75s` mean / `21.6s` p95 @ `1600px`) | `LS-08` | Uncapped per-line subprocess rechecks on dense real packaging photos trigger slow passes (vs `2.88s` 3-image synthetic). Cap/prioritize line rechecks once human ground truth guards accuracy. |
+| OFF `api/v2/search` account gate (HTTP `503`) & deferred large archives (`Mendeley v2` `2.39 GiB`, `OFF Nutrition` `1.22 GiB`, `ExpDate` Drive) | Dataset expansion | Keep using PackSense India + anonymous AWS Open Data S3 (no bypasses). Expand `--max-products` or add selective Mendeley/`ExpDate` (`CC-BY-4.0`) fetches when storage/compute budget permits. |
 | Literal `₹` glyph OCR on `unit_price` lines (`=` / `रे`) | `LS-08`, `R-04` | NCC rupee glyph recheck in `backend/vision.py` currently covers `mrp` only; literal `Unit price: ₹ 0.50/g` safely stays `Unverified` (while `Rs. 0.50/g` parses cleanly). Extend to `unit_price` only after paired real-photo validation. |
 | Dedicated RAM for opt-in PaddleOCR / Hybrid worker (`521–928 MB` rec-only; `~4.1–5.2 GiB` full) | `LS-08` (Hybrid option) | Allocate `>= 1.5 GiB` RAM per rec-only hybrid worker and mount staged PP-OCRv4 models read-only at `/models/paddle` before enabling `OCR_ENGINE=hybrid`. |
 | Authorized barcode / GTIN product catalogue API | `LS-40` | Provide licensed API adapter & credentials before setting `ENABLE_PRODUCT_LOOKUP=1`. |
@@ -45,4 +47,4 @@
 - Built-in remote browser webview proxy returned a synthetic `403` (empty non-JSON body) on `POST /api/demo`; real headless Chromium (Playwright), `curl`, and `httpx` all pass against `http://127.0.0.1:3000`.
 - `minio/minio` on Docker Hub and anonymous `quay.io/minio/minio` pulls were discontinued; `compose.yaml` uses public non-root Chainguard MinIO pinned by digest (`MINIO_IMAGE` override available).
 - `GEMINI_API_KEY` is **NOT** required for OCR, auth, rules, DB, storage, or PDF.
-- Default branch is now protected **`main`** (`e2efa6d`, PR #2/#3/#4 merged); `feature/phase-5-6-fastapi-parity` PR awaits final review before merge.
+- Default branch is protected **`main`** (`9f4decf`, PR #2–#6 merged); `feature/phase-6-2-open-dataset-acquisition` PR #7 awaits final review before merge.

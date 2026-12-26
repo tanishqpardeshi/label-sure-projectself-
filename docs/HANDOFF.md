@@ -1,12 +1,14 @@
-## 26 Dec 2026 · Phase 6.1 collection review
+## 26 Dec 2026 · Phase 6.2 Open Dataset Acquisition & Pre-Annotation
 
-PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
+- **PR #6 (`feature/phase-6-dataset-engineering` @ `b2d7770` → `main`)**: **MERGED** at **`9f4decfc185739dd048b23e01dd96ea30e940d76`** (CI `51969873982` & `51969869443` success). Active branch: **`feature/phase-6-2-open-dataset-acquisition`**.
+- **8 Open Sources Audited**: [`OPEN_DATASET_REGISTRY.md`](OPEN_DATASET_REGISTRY.md), [`DATASET_LICENSE_MATRIX.md`](DATASET_LICENSE_MATRIX.md), [`DATASET_ATTRIBUTION.md`](DATASET_ATTRIBUTION.md). OFF-derived datasets clustered under `openfoodfacts_ecosystem`. OFF `api/v2/search` returned HTTP `503` (account-gated, not bypassed). `hf_legal_metrology` stays `UNRESOLVED_IMAGE_RIGHTS` (`audit_only`).
+- **Pipeline & 50-Product Live Pilot ([`PHASE_6_2_ACQUISITION_REPORT.md`](PHASE_6_2_ACQUISITION_REPORT.md), [`FIELD_COVERAGE_REPORT.md`](FIELD_COVERAGE_REPORT.md))**: [`benchmarks/open_acquisition.py`](../benchmarks/open_acquisition.py) (`9/9` unit tests in [`tests/test_open_acquisition.py`](../tests/test_open_acquisition.py)) fetched PackSense India CSV (`25,894` rows, SHA-256 verified) + anonymous AWS Open Data S3 images into gitignored `.local/open_datasets/`: **`49/50` Indian `890*` products, `149` images (`231 MiB`), `132` usable (`88.6%`), `0` download failures, `132/132` OCR pre-annotated (`PENDING_HUMAN_VERIFICATION`, `0` approved, `mean=8,750.3 ms` @ `1600px`)**, `_eval_manifest_v1.json` leak-free (`dev=63/20`, `calibration=25/10`, `test=44/19` frozen, `0` cross-split leaks). Cross-dataset vs HF `794`: `0` SHA-256, `0` GTIN, `3` borderline `dHash=6` pairs.
+- **Verified**: **`266/266`** Python (`2` httpx2 warnings), **`24/24`** Node, `ruff`, `npm run check/lint/build` (`6.58s`), `3` browser suites PASS, **`30/30`** concurrent scans (**`120/120`** denials). No YOLO training; `0/45` legal approvals; default OCR unchanged.
+- **Next Prompt**: Review/merge PR #7, human-verify a stratified sample of the `132` pre-annotations (and check the `3` borderline HF `dHash=6` pairs), run paired `tesseract` vs `paddle` disagreement ranking, and address real-photo line-recheck latency (`8.75s` mean @ `1600px`).
 
-Local validator smoke test passed. Check the latest [PR checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/6/checks) for full results. No training, release or approvals. Still 0/50 independent products and 0/45 approvals. The 1,117 ambiguous similarity pairs and image permissions remain open.
+**Latest merged `main`: `9f4decf` (PR #6)** · **Active branch: `feature/phase-6-2-open-dataset-acquisition`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `266` Python, `24` Node, `30/30` concurrent, `120/120` denials.
 
-**Next prompt** — verify PR #6 checks and run a private collection pilot with five authorized products, three panels each. Assign groups before collection. Annotate test panels before freezing through manifest import. Verify exported files against local images and test split isolation. Keep final test images out of tuning. Record actual consent, counts and errors privately. Publish only aggregate results and commit IDs. Keep all legal drafts inactive.
-
-**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active PR #6 branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `255` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
+---
 
 ## Phase 6.1 Dataset Cleaning, Separated Metrics & Collection Utility (Dec 26, 2026)
 
