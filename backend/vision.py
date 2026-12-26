@@ -887,6 +887,9 @@ def _map_to_full_box(
     return [bx, by, bx2 - bx, by2 - by]
 
 
+_OCR_RESULT_CACHE: dict[str, dict] = {}
+
+
 def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
     import time
 
@@ -895,13 +898,41 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
     if backend not in ("paddle", "tesseract", "hybrid"):
         raise RuntimeError("Unsupported OCR_ENGINE. Configure tesseract, paddle, or hybrid.")
 
+    max_work_side = max(400, int(os.getenv("OCR_MAX_WORK_SIDE", "").strip() or "3000"))
+    max_rechecks = int(os.getenv("OCR_MAX_RECHECKS", "").strip() or "0")
+    use_cache = os.getenv("OCR_ENABLE_RESULT_CACHE", "0").strip() == "1"
+    cache_key = None
+    if use_cache:
+        import copy
+        import hashlib
+
+        cache_sig = "|".join([
+            backend,
+            str(max_work_side),
+            str(max_rechecks),
+            os.getenv("OCR_LANGUAGES", ""),
+            os.getenv("OCR_ENABLE_PSM3_FALLBACK", "1"),
+            os.getenv("OCR_ENABLE_DESKEW", "1"),
+            str(metadata.get("crop") or ""),
+        ])
+        cache_key = hashlib.sha256(cache_sig.encode() + b"\0" + display_png).hexdigest()
+        hit = _OCR_RESULT_CACHE.get(cache_key)
+        if hit is not None:
+            cloned = copy.deepcopy(hit)
+            cloned["image_id"] = image_id
+            cloned["cache_hit"] = True
+            return cloned
+
     telemetry = {
         "psm3_ran": False,
         "rechecks_run": 0,
+        "rechecks_skipped_cap": 0,
         "rechecks_adopted": 0,
         "psm13_ran": 0,
         "currency_ncc_checks": 0,
         "currency_ncc_adopted": 0,
+        "max_work_side": max_work_side,
+        "max_rechecks": max_rechecks,
     }
 
     with Image.open(io.BytesIO(display_png)) as full:
@@ -909,7 +940,7 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
         x, y, r, b = _area(full.size, metadata.get("crop"))
         crop_img = full.crop((x, y, r, b))
         work_thumb = crop_img.copy()
-        work_thumb.thumbnail((3000, 3000), Image.Resampling.LANCZOS)
+        work_thumb.thumbnail((max_work_side, max_work_side), Image.Resampling.LANCZOS)
         codes = decode(work_thumb, image_id, (x / W, y / H, (r - x) / W, (b - y) / H))
 
         quality = assess_quality(work_thumb)
@@ -978,6 +1009,9 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
             recovery = None
 
             need, reason = _needs_recheck(text, score)
+            if need and not quality["is_blank"] and max_rechecks > 0 and telemetry["rechecks_run"] >= max_rechecks:
+                telemetry["rechecks_skipped_cap"] += 1
+                need = False
             if need and not quality["is_blank"]:
                 telemetry["rechecks_run"] += 1
                 is_mrp = reason in ("suspected_rupee_glyph", "unparsed_mrp", "low_conf_mrp")
@@ -1075,7 +1109,7 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
             lines.append(entry)
 
         elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
-        return {
+        result = {
             "engine": engine_label,
             "engine_name": backend,
             "engine_version": str(engine_ver),
@@ -1096,3 +1130,10 @@ def recognize(display_png: bytes, image_id: str, metadata: dict) -> dict:
             "image_id": image_id,
             "ocr_size": list(img.size),
         }
+        if use_cache and cache_key:
+            import copy
+
+            if len(_OCR_RESULT_CACHE) >= 64:
+                _OCR_RESULT_CACHE.pop(next(iter(_OCR_RESULT_CACHE)))
+            _OCR_RESULT_CACHE[cache_key] = copy.deepcopy(result)
+        return result
