@@ -35,3 +35,5 @@ Verified — independently reviewed replacements and withdrawals retire the sele
 26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.
 
 26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.
+
+26 Dec · 17a69eb passed Actions 51922199448. [Updated evidence and amendment queue](INSPECTION_TRACKER.md#checkpoint-log). Prompt 5 remains partial.

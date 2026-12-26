@@ -160,3 +160,28 @@ Next prompt — inspect GitHub Actions on feature/inspection-evidence. Fix failu
 | 5 | tests/test_phase5_compliance.py adds text extraction assertions for mixed synthetic demo snapshot and exclusion of draft content. Report.tsx shows Draft Sandbox separately. | Check CI for renderer results. Never copy draft conclusions into released reports. A controlled snapshot test does not exercise camera, worker, reload or cross-user access. |
 
 Next executable prompt — start at the tip of feature/inspection-evidence. Verify the latest Actions job and rerun scripts/verify.sh in a provisioned environment. Use Prompt 5 with two authorized synthetic panels through React, FastAPI, PostgreSQL and MinIO. Compare persisted demo findings with PDF text, confirm draft isolation, linked rescan and user isolation. Record blockers and commits. Do not merge, deploy or activate rules.
+
+### Amendment evidence queue · 26 Dec 2026
+
+These links supplement existing rows. They do not modify effective production rules. No scheduled activation. Review applicability, transitional language, later corrections and authoritative Gazette copies before implementation.
+
+| Existing scope | Notification and date | Evidence needed and boundary test |
+|---|---|---|
+| PC-01, Rule 26(a) | [881(E), 2 Dec 2025](https://consumeraffairs.gov.in/public/upload/files/2nd%20PCR%20Pan%20Masala_1764736734.pdf), effective 1 Feb 2026 | Pan masala exception to the small-pack exemption. Compare 31 Jan and 1 Feb with a control category. Require product classification and quantity evidence. Do not rely on free-text exemption assertions. |
+| PC-11, separate Rule 6(10A) | [128(E), 13 Feb 2026](https://consumeraffairs.gov.in/public/upload/files/2026.02.13%20PCR%201st%20COO%20Filter%20on%20e-commerce%20websites_1771231030.pdf) specifies 1 July 2026. [312(E), 27 Apr 2026](https://consumeraffairs.gov.in/public/upload/files/2026.4.27%20PCR%202nd%20COO%20from%201.7.2027_1777348487.pdf) substitutes the subrule from 1 July 2027. | Imported goods offered online. Test searchable and sortable origin filters with listing evidence. A package photo cannot demonstrate this. Escalate the intervening period for legal reconciliation. Do not infer retroactive deferral. |
+| EC-01 and PC-04 related, separate consumer protection duty | [789(E), 9 Sep 2026](https://consumeraffairs.gov.in/public/upload/files/E%20Commerce%20Amendment%20Rules%202026_1789128659.pdf), para 3(a), Rule 4(6), 1 Jan 2027 | Compare 31 Dec and 1 Jan. Require platform evidence for importer and origin details. Keep distinct from physical pack text and filter behaviour. |
+
+Review sequence — confirm original Gazette and supersession dates, select channel and responsible entity, document exceptions, add dated negative controls, run offline fixtures, then request qualified review. All three are research tasks. Generic scope tests do not verify these legal interpretations.
+
+### Verified handoff · 26 December 2026
+
+| Commit | Actions | Outcome | Next |
+|---|---|---|---|
+| 57359d3 | [51921413660](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921413660) | Passed, reconciliation | Review source gaps |
+| c8db42d | [51921637953](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921637953) | Passed, 232 Python and 24 Node | Benchmark and publication checks |
+| 82600c5 | [51921944093](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921944093) | Passed, 238 Python and 24 Node | Test mixed PDF |
+| 17a69eb | [51922199448](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51922199448) | Passed, 239 Python with 2 warnings, 24 Node, browser scripts, 30/30 concurrent scans and 120/120 peer denials. Synthetic mixed PDF text checked. | Prompt 5 full-stack verification |
+
+No change to legal counters or real photos. UI and PDF were tested separately. The PDF fixture tests rendering, not end-to-end data transfer. Treat the chart above as historical evidence tied to each SHA. Only documentation follows the last tested code in this handoff.
+
+**Resume Prompt 5** — on feature/inspection-evidence, verify branch tip and CI. Read AGENTS.md and this chart. Run the two-panel case in a disposable full stack with ₹40, 120 g, ₹0.50/g and a cropped contact panel. Verify saved demo findings, evidence geometry, PDF, linked rescan, reload and user isolation. Preserve draft exclusion. Test upgraded databases with pre-existing draft IDs. Record evidence and remaining blockers. Keep monitoring off and legal rules inactive. Do not merge or deploy.

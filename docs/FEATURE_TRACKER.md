@@ -1,3 +1,5 @@
+**Latest verified code 17a69eb** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · 239 Python and 24 Node passed. Prompt 5 full-stack work remains.
+
 **26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
 
 # Verification index
