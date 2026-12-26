@@ -1,6 +1,6 @@
-**Latest merged `main`: `e2efa6d` (PR #4)** · **Active PR branch: `feature/phase-5-6-fastapi-parity`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `243` Python, `24` Node, `30/30` concurrent, `120/120` denials.
+**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `246` Python (baseline) + `4` dataset tests, `24` Node, `30/30` concurrent, `120/120` denials.
 
-**26 Dec 2026 update** · PR #2, #3, and #4 merged into protected `main`. FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity and Prompt 5 synthetic two-panel verified on `feature/phase-5-6-fastapi-parity`. No production or legal approval.
+**26 Dec 2026 update** · PR #2, #3, #4, and #5 merged into protected `main`. Phase 6 HF dataset audit (`794` images, `4,760` boxes, leakage documented), four-layer OCR schema, and extended paired benchmark harness complete. No YOLO training, production deployment, or legal approval.
 
 # Verification index
 
@@ -78,3 +78,5 @@ Verified OCR attempt limits, batch membership, analytics filters and suppression
 26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.
 
 26 Dec · **Phase 5.6** on `feature/phase-5-6-fastapi-parity` (from merged `main` @ `e2efa6d`): FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity (`backend/admin_api.py`, `tests/test_admin_api.py` `4/4`) + live Prompt 5 synthetic two-panel (`Rs. 0.50/g` full E2E, literal `₹ 0.50/g` safely `Unverified`) + Playwright admin UI verified. `243` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [INSPECTION_TRACKER.md](INSPECTION_TRACKER.md#checkpoint-log).
+
+26 Dec · **Phase 6** on `feature/phase-6-dataset-engineering` (from merged `main` @ `2a8d0bb`, PR #5 `ffc632f` hardened & merged): Audited `arnavgrao/LegalMetrologyDataset` (`93082956`) in `.local/hf_legal_metrology/` (`794` images, `4,760` boxes, `0` corrupt, `38` product groups / `22` EANs / `1` SHA-256 / `50` `dHash ≤ 6` cross-split leaks, `UNRESOLVED_IMAGE_RIGHTS`). Added `ocr_ground_truth.schema.json`, `real_collection_template.json` (`0/50`), extended `benchmarks/metrology.py`, and added `tests/test_dataset_audit.py`. See [PHASE_6_DATASET_AUDIT.md](PHASE_6_DATASET_AUDIT.md).
