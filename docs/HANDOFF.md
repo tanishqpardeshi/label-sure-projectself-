@@ -1,3 +1,7 @@
+**Latest verified code 17a69eb** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · 239 Python and 24 Node passed. Prompt 5 full-stack work remains.
+
+**26 Dec 2026 update** · [Cumulative chart and next run](INSPECTION_TRACKER.md#checkpoint-log) supersede earlier pending merges. Both PRs merged. No production or legal approval.
+
 ## GitHub CI Repair & Branch Stabilization (Dec 25, 2026)
 
 - **PR #2 (`feature/phase-4-5-ocr-optimization` @ `eacd27b21b463c0c321df15d481cd9e402f41c6b`)**: **GREEN on GitHub Actions** (`verify` pass on `push` `51791127601` & `pull_request` `51791131934`).
@@ -126,3 +130,9 @@ Only schema setup takes a transaction-scoped advisory lock. Startup creates labe
 Implemented and tested locally (18 Node tests, both TypeScript checks, lint and build). PostgreSQL uses a revision column and conditional insert/update. Stop legacy writers before upgrade. Each process serializes remote requests and reloads the full checkpoint and images. Mutations commit at response time, with no intermediate remote OCR checkpoints. A stale write returns 409. Reload before retrying. Local storage retains its exclusive writer. Live multi-process PostgreSQL/S3 recovery, throughput and orphan cleanup remain unverified.
 
 Verified OCR attempt limits, batch membership, analytics filters and suppression, barcode checks and simulator validation. Provider interfaces only in server/integrations.ts. ENABLE_LEGAL_PACKS, ENABLE_PRODUCT_LOOKUP, ENABLE_MARKETPLACE, ENABLE_NUTRITION_SCORE and ENABLE_SCALE default off. Setting 1 without an implementation reports unconfigured. Live use still requires approved legal packs and nutrition rubric, provider access and calibrated hardware.
+
+26 Dec · [Draft scope tests and source queue](INSPECTION_TRACKER.md#checkpoint-log) follow 57359d3. Next run the dataset audit and benchmark harness.
+
+26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.
+
+26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.

@@ -444,16 +444,16 @@ DRAFT_REGULATORY_RULES: tuple[dict, ...] = (
     },
     {
         "rule_id": "R-10",
-        "version": 1,
+        "version": 3,
         "title": "Country of origin",
         "description": "Checks country of origin declaration specifically for imported pre-packaged commodities.",
         "legal_framework": "LMPC",
-        "regulatory_reference": "Rule 6(1)(aa), LMPC Rules 2011 / Reg 5(11), FSSAI L&D 2020",
+        "regulatory_reference": "Rule 6(1)(aa), LMPC Rules 2011 / Reg 5(12) for imported food, FSSAI L&D 2020",
         "source_code": "PC-04",
-        "source_url": "https://consumeraffairs.gov.in/pages/legal-metrology-act",
-        "gazette_ref": "G.S.R. 202(E) principal rules; exact 6(1)(aa) insertion G.S.R. pending pull",
-        "amendment_ref": "SOURCE_IDENTIFIED — verify insertion notification",
-        "effective_from": "2011-04-01",
+        "source_url": "https://consumeraffairs.gov.in/public/upload/files/8%28xii%29_0_1732871346.pdf",
+        "gazette_ref": "G.S.R. 629(E), 23 June 2017, para 4(i)(b)",
+        "amendment_ref": "Insertion verified, subsequent scope pending review",
+        "effective_from": "2018-01-01",
         "effective_to": "",
         "operator": "country_of_origin",
         "required_inputs": ["origin"],
@@ -514,11 +514,11 @@ DRAFT_REGULATORY_RULES: tuple[dict, ...] = (
     },
     {
         "rule_id": "R-12",
-        "version": 1,
+        "version": 2,
         "title": "Food-specific declarations (FSSAI)",
         "description": "Separate FSSAI rule family checking 14-digit licence format, ingredients list, allergens, and nutrition panel presence.",
         "legal_framework": "FSSAI",
-        "regulatory_reference": "Reg 5(2), 5(3), 5(7), 5(13), FSSAI (Labelling and Display) Regulations 2020",
+        "regulatory_reference": "Reg 5(2), 5(3), 5(7), 5(14), FSSAI (Labelling and Display) Regulations 2020",
         "source_code": "FS-06",
         "source_url": "https://www.fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf",
         "gazette_ref": "F. No. 1-94/FSSAI/SP(Labelling)/2014(Pt-2) dated 17 Nov 2020",
@@ -585,7 +585,7 @@ DRAFT_REGULATORY_RULES: tuple[dict, ...] = (
 )
 
 
-def evaluate_applicability(rule: dict, context: dict, fields: list[dict] | None = None) -> tuple[str, str]:
+def evaluate_applicability(rule: dict, context: dict, fields: list[dict] | None = None, *, region_index: dict | None = None) -> tuple[str, str]:
     """Select applicability state without assuming unknown context or calling exempt rules Pass."""
     if rule.get("source_status") == "SOURCE_PENDING":
         return "SOURCE_PENDING", "Authoritative regulatory source is still pending verification."
@@ -593,6 +593,14 @@ def evaluate_applicability(rule: dict, context: dict, fields: list[dict] | None 
     app = rule.get("applicability") or {}
     needed: list[str] = []
     basis: list[str] = []
+
+    # Optional amendment constraints apply only to the draft carrying them.
+    if app.get("channel"):
+        channel = str(context.get("channel") or "").strip().casefold()
+        if channel not in {"online", "physical"}:
+            return "CONTEXT_REQUIRED", "Confirm online or physical sale."
+        if channel != str(app["channel"]).casefold():
+            return "NOT_APPLICABLE", "Outside the specified sale channel."
 
     # 1. Category / food vs non-food check.
     rule_cat = str(app.get("category") or "*").strip().casefold()
@@ -604,6 +612,12 @@ def evaluate_applicability(rule: dict, context: dict, fields: list[dict] | None 
             return "NOT_APPLICABLE", f"Applies to category '{app.get('category')}' only (got '{context.get('category')}')."
         else:
             basis.append(f"category={app.get('category')}")
+
+    if app.get("excluded_categories"):
+        if actual_cat in ("", "unknown"):
+            return "CONTEXT_REQUIRED", "Confirm category before applying exemptions."
+        if actual_cat in {c.casefold() for c in app["excluded_categories"]}:
+            return "EXEMPT", "Excluded category for this rule version."
 
     # 2. Domestic vs imported check.
     rule_origin = str(app.get("origin") or "*").strip().casefold()
@@ -634,15 +648,26 @@ def evaluate_applicability(rule: dict, context: dict, fields: list[dict] | None 
         pre = context.get("prepackaged")
         if pre is False:
             return "NOT_APPLICABLE", "Non-pre-packaged commodity is outside pre-packaged rules."
-        if pre is True:
-            basis.append("prepackaged=true")
+        if pre is not True:
+            return "CONTEXT_REQUIRED", "Confirm pre-packaged status."
+
+        basis.append("prepackaged=true")
 
     # 5. Bulk > 25 kg / > 25 L exemption (LMPC Rule 3(a)) for retail LMPC rules.
     if rule.get("legal_framework") == "LMPC" and actual_cat not in ("cement", "fertiliser", "fertilizer"):
-        for f in fields or []:
+        quantities = _field_lookup(fields or [], "net_quantity")
+        for f in quantities:
             if f.get("key") == "net_quantity" and f.get("value"):
                 norm_q = _base_qty_kg_or_l(f["value"], f.get("unit", ""))
                 if norm_q and norm_q[1] > Decimal("25"):
+                    if actual_pkg != "retail" or actual_cat in ("", "unknown") or len(quantities) != 1:
+                        return "CONTEXT_REQUIRED", "Confirm retail scope and quantity."
+                    _, issues, _, _ = _check_evidence(
+                        quantities, ["net_quantity"], region_index if region_index is not None else dict.fromkeys(f.get("region_ids") or []),
+                        float(rule.get("confidence_threshold", 0.85)),
+                    )
+                    if issues:
+                        return "CONTEXT_REQUIRED", "Verify quantity before applying a bulk exemption."
                     return "EXEMPT", f"Declared quantity ({f['value']} {f.get('unit')}) exceeds 25 kg/L retail threshold (LMPC Rule 3(a) check)."
 
     # 6. Jurisdiction.
@@ -945,7 +970,7 @@ def evaluate_sandbox(
             )
             continue
 
-        sel_state, sel_reason = evaluate_applicability(rule, context, fields)
+        sel_state, sel_reason = evaluate_applicability(rule, context, fields, region_index=region_index)
         base_entry = {
             "rule_id": rule["rule_id"],
             "version": rule.get("version", 1),
@@ -1198,3 +1223,15 @@ def enrich_snapshot_explainability(snapshot: dict) -> dict:
         "missing_context_count": len(missing_ctx),
         "exempt_or_non_applicable_count": len(exclusions),
     }
+
+
+def publication_issue(rule: dict, today: date) -> str | None:
+    """Final software checks after review, before superseding any prior record."""
+    start = _iso(rule.get("effective_from"))
+    end = _iso(rule.get("effective_to"))
+    if not start or start > today or (rule.get("effective_to") and (not end or end < today)):
+        return "The effective window is invalid or does not include today."
+    draft = {**rule, "active": False, "approval_status": "PENDING_HUMAN_REVIEW"}
+    if not run_rule_fixtures(rule["rule_id"], rule_override=draft)["valid"]:
+        return "Passing rule fixtures are required for this version."
+    return None

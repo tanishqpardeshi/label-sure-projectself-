@@ -1,0 +1,187 @@
+# LabelSure | Project Development Document
+26 December 2026 • Chat handoff and development tracker
+
+## Start here — paste this into the development chat with this file attached
+
+> Resume LabelSure from the current repository. Use this tracker alongside the existing development plan. Run prompt 0 first, then work through ready tasks in dependency order within the authorised scope. Preserve unrelated work and existing rule IDs. After each run, refresh the chart, counters and handoff log from evidence. Continue independent tasks when one is blocked. Keep legal drafts inactive pending documented qualified approval. Report exactly what changed, what passed, what is blocked and which prompt comes next.
+
+## Progress chart
+
+[Repository](https://github.com/tanishqpardeshi/label-sure-projectself-) • Baseline from the default branch documents, not a fresh test run. Check the current branch before implementation.
+
+| Measure | Recorded baseline | What counts as progress |
+|---|---|---|
+| Provision sources | 43 of 45 marked source verified | Exact source and scope reconciled for PC-04 and KL-01 |
+| Legal approval | 0 of 45 approved | Signed review for each selected rule and version. Scope the release explicitly |
+| Sandbox | 13 of 13 drafts inactive | Tested draft mappings and recorded review. Only demo rules active |
+| Real package photos | 0 of 50 verified | Independent, authorised photos with checked transcriptions |
+| Synthetic challenge | Tesseract 168/175, hybrid 167/175 | Compare the same unseen real examples before changing defaults |
+| Release | Local Phase 5 stack documented. Production blocked | Separate engineering, field and legal sign-offs |
+
+```mermaid
+flowchart TD
+  A[0 Verify checkpoint] --> B[1 Reconcile sources]
+  A --> C[2 Audit images and transcripts]
+  B --> D[3 Test draft rules]
+  C --> E[4 Compare OCR and detection]
+  D --> F[5 Verify report evidence]
+  E --> F
+  D --> G[6 Manage amendments]
+  G --> H[7 Review readiness]
+  F --> H
+```
+
+| Prompt | Current state | Lead role | Completion evidence |
+|---|---|---|---|
+| 0 | Reconciled 1a074b0 | Developer | Branch, commit, tracked changes and test evidence |
+| 1 | Partial | Researcher and legal reviewer | Dated source register and unresolved questions |
+| 2 | Revision pinned, files unverified | Data lead | Audited manifest, independent splits and transcripts |
+| 3 | Scope regressions tested, partial | Backend developer | Mapping and automated decision tests |
+| 4 | Harness unit tested, no real run | ML developer | Per-field comparison on unseen photos |
+| 5 | Mixed draft tested, PDF parity pending | UI and backend developers | Same evidence in scan, saved analysis and PDF |
+| 6 | Offline comparisons tested, monitor off | Maintainer | Simulated amendment and rollback audit |
+| 7 | Blocked for production | Release lead | Scope, approvals, blockers and reproducible results |
+
+## Copy-ready prompts
+
+### 0 · Reconcile the working branch
+> Inspect the active branch, commit, changes, CI and repository instructions. Compare docs/DEPLOYMENT_READINESS.md, docs/REMAINING_BLOCKERS.md, docs/LEGAL_REVIEW.csv and current test reports. Distinguish historical passes from checks you rerun. Resolve conflicting status claims using dated evidence. Locate the existing registry, OCR adapters and report paths. Return a checkpoint and update the existing development log. Do not reset, merge or deploy.
+
+### 1 · Verify legal sources
+> Start with PC-04 country of origin and KL-01 Kerala procedure. Keep state procedures separate from nationwide package checks. Reconcile the 2009 Act, 2011 Packaged Commodities Rules, amendments, corrections, exemptions and commencement dates against India Code, e-Gazette and Consumer Affairs. Check FSSAI where food is in scope. Distinguish guidance, draft proposals and binding provisions. Record exact clause, official URL, publication and effective dates, applicable event, product category, channel, exceptions, required evidence and open questions in the existing register. Preserve prior versions. Produce a review queue and leave approval to a qualified reviewer.
+
+### 2 · Audit the image dataset and create OCR ground truth
+> Pin the Hugging Face dataset revision. Check licence notices, provenance, image rights, file integrity, rotated box geometry, duplicates and product overlap. Reconcile the published 794 images, 4,760 regions, nine classes and 635/159 split. Map each class to a field. Record gaps such as batch codes, packer and importer distinctions and multilingual text. Keep detection annotations, human-verified transcripts and rule expectations separate. Assemble 50 authorised independent real package photos grouped by product, covering glare, curved labels, Hindi and English. Log missing photos honestly. Keep private images out of Git and prevent training or tuning on the final test set.
+
+### 3 · Extend the existing sandbox
+> Cross-reference the 20 candidate checks below against the 45 provisions and 13 drafts. Reuse existing IDs and validators. Determine retail or wholesale scope, domestic or imported status, sector, relevant date, online or physical context and exemptions before evaluation. Keep uncertain scope Unverified and confirmed exclusions Not applicable. Preserve raw text, normalized values, original image coordinates, confidence and rule version. Use decimal arithmetic and rule-specific units and rounding. Test pass, confirmed discrepancy, advisory warning, unreadable evidence, conflicting panels, exemptions and effective-date boundaries. Keep demo fixtures visibly labelled and all unapproved rules inactive.
+
+### 4 · Compare detection-assisted OCR
+> Keep Tesseract eng+hin as the baseline. Compare PaddleOCR, hybrid and an optional YOLO-OBB crop-and-rotate pipeline on the same examples. Use full-image fallback and map boxes back to originals. Measure per-field precision, recall, exact value accuracy, false failures, abstentions, CPU latency and peak memory. Record class counts, especially origin and unit price. Separate validation from the frozen independent test. Recommend a default only after measuring gains and regressions. If data is missing, deliver the benchmark harness and report the gap.
+
+### 5 · Verify app and PDF behaviour
+> Trace a multi-panel scan from React through FastAPI, the worker, PostgreSQL, private image storage and PDF export. Show each check's applicability, extracted value, crop, citation, version, reasoning and correction or rescan action. Test ₹40 and 120 g against ₹0.50/g under a synthetic per-gram two-decimal rule expecting ₹0.33/g. A cropped contact panel must remain Unverified. Confirm a discrepancy and an unresolved field appear together. Test reload, linked rescan, PDF parity and user isolation. Never infer actual weight, authenticity or calibrated font size from an ordinary photo.
+
+### 6 · Track regulatory updates
+> Inspect existing admin features. Fill gaps in source monitoring, change comparison, draft editing, test simulation, approval history, scheduled activation and rollback. Preserve source snapshots and immutable reports. Simulate a future-dated online-only amendment and a category-specific exemption. Verify neither leaks into unrelated scans. Require recorded human review, passing tests and the correct effective date before publication. Record failed source fetches. Keep monitoring disabled until configured and report its actual state.
+
+### 7 · Review readiness and hand off
+> Run the repository's relevant tests and record commands, results, skipped checks and commit. Check real-device capture, HTTPS, authentication, monitoring and backup restoration separately from legal sign-off. Reconcile tracker counts with the registry. List exactly which categories and checks are supported. Keep the product in preliminary screening mode while approvals are missing. Update the development log and give the next chat a self-contained resume prompt with remaining blockers and evidence links.
+
+## Candidate check crosswalk
+
+These are discussion numbers only. The right column gives review starting points, not legal approval or automatic field requirements.
+
+| No. | Check | Existing register or treatment |
+|---|---|---|
+| 01 | MRP | PC-08 |
+| 02 | Net quantity | PC-06 |
+| 03 | Manufacturer | PC-02 |
+| 04 | Generic name | PC-05 |
+| 05 | Manufacturing or packing date | PC-07, FS-09 for food |
+| 06 | Expiry or use-by | PC-07, FS-09 where applicable |
+| 07 | Origin | PC-04, FS-10 for imported food |
+| 08 | Consumer care | PC-10 |
+| 09 | Unit sale price | PC-12 |
+| 10 | Importer | PC-03 |
+| 11 | Packer | PC-02 |
+| 12 | Units | LM-01, PC-06 |
+| 13 | Tax-inclusive price wording | PC-08 |
+| 14 | Dimensions | PC-09 |
+| 15 | Character size | PC-13, calibrated evidence needed |
+| 16 | Legibility | PC-13, human review where uncertain |
+| 17 | Principal display panel | PC-13 |
+| 18 | Date consistency | Advisory pending verified basis |
+| 19 | Quantity consistency | Advisory pending verified basis |
+| 20 | Scope and exemptions | PC-01, PC-11 online, PC-14 wholesale |
+
+## Source queue
+
+- [Dataset card](https://huggingface.co/datasets/arnavgrao/LegalMetrologyDataset)
+- [India Code](https://www.indiacode.nic.in/) and [Gazette search](https://egazette.gov.in/)
+- [Consumer Affairs declaration guidance](https://consumeraffairs.gov.in/public/upload/admin/cmsfiles/whatsnews/Declaration_of_mandatory_information_on_the_outer_retail_package_-_reg._whatsnews.pdf)
+- [G.S.R. 881(E)](https://egazette.gov.in/WriteReadData/2025/268164.pdf) and [G.S.R. 312(E)](https://egazette.gov.in/WriteReadData/2026/272105.pdf) for scope and commencement tests. Recheck subsequent changes.
+- [FSSAI](https://www.fssai.gov.in/), [BIS](https://www.bis.gov.in/) and [CDSCO](https://cdsco.gov.in/) for applicable sector extensions.
+
+## Handoff log
+
+| Date | Evidence | Change | Next |
+|---|---|---|---|
+| 26 Dec 2026 | Default branch readiness document and legal register | Recorded baseline, mapped candidate checks, prepared prompts. No code or approval changes | Prompt 0 |
+
+> After each session append date, branch and SHA, prompt number, changed paths, tests and results, counter changes, evidence links, unresolved decisions and next prompt. Mark unavailable evidence as unknown. Keep previous rows.
+
+## Checkpoint log
+
+26 December 2026 · feature/inspection-evidence · All rows below supersede the original baseline where different. Approval remains 0/45, drafts inactive 13/13, verified photos 0/50, register flags 43 verified and 2 identified. No production release.
+
+| Prompt | Evidence and changes | Limits and next action |
+|---|---|---|
+| 0 | PR #2 merged 1bd0e2f and #3 merged 1a074b0. GitHub PR runs 51791131934 and 51792583561 succeeded. main and feature/phase-5-6-fastapi-parity at 1a074b0. Isolated source subset from GitHub, preserved four browser/benchmark edits in stale dcfa4d0 checkout. Updated HANDOFF, FEATURE_TRACKER and DEVELOPMENT_PROGRESS. | Reran backend.compliance.run_rule_fixtures, 35/35. Historical only per HANDOFF and PHASE_5_REPORT — 227 Python, 24 Node, browser suites, 23 integration checks, 30 scans, 120 denials and clean confidentiality scan. DEPLOYMENT_READINESS supersedes Phase 3 REMAINING_BLOCKERS. Continue Prompt 1. |
+
+Evidence path — frontend/src/Report.tsx, backend/main.py, worker.py, vision.py and vision_multi.py, engine.py, pdf.py. Separate draft registry and simulator in compliance.py and compliance_api.py. Existing candidates in engine_candidates.py. Preserve the independent parity branch for users, audit and privacy. Do not assume those Express routes exist in FastAPI.
+
+### Legal review and sandbox · follows 57359d3
+
+| Prompt | Evidence and changes | Limits and next action |
+|---|---|---|
+| 1 | LEGAL_REVIEW.csv PC-04 and backend/compliance.py R-10 v2 reference [GSR 629(E)](https://consumeraffairs.gov.in/public/upload/files/8%28xii%29_0_1732871346.pdf), 4(i)(b), 23 June 2017, commencement 1 January 2018. Imported package only. KL-01 links [Kerala Gazette](https://lmd.kerala.gov.in/wp-content/uploads/2021/03/Enforcement-Rules-2012.pdf), Rule 1(2), immediate commencement. Removed unsupported January dates. | Both still identified only. Verify Kerala scan, notification number and fees, national amendments, online display, exemptions and food interactions. No existing records overwritten in deployed databases. Check version collisions and existing seeded sources before migration. |
+| 2 | [Pinned dataset](https://huggingface.co/datasets/arnavgrao/LegalMetrologyDataset/commit/93082956d77a52ef105e81711f904e7c535fac31). MIT card, image permissions unresolved. | No bytes or transcripts verified. Next build offline audit and paired benchmark. |
+| 3, 5, 6 | tests/test_inspection_scope.py and compliance.py. python -m unittest discover -s tests in isolated snapshot, 5 passed including 35 existing fixture cases. Mixed ₹0.50 vs ₹0.33/g warning plus cropped contact Unverified. Uncertain bulk evidence and missing prepackaged flag deferred. Synthetic future online scope and category exclusion isolated. | Unit coverage only. No browser, PDF, migration, live monitoring or activation claim. |
+
+Candidate numbers → draft coverage (partial unless demonstrated). 01/13 R-03, 02/12 R-02, 03 R-08, 04 R-01, 05 R-05, 06 R-06, 07 R-10, 08 R-09, 09 R-04. 10/11 need separate importer and packer roles beyond R-08. 14 lacks dimensions logic. 15–17 R-11 needs calibration and human placement review. 18 R-06 advisory, 19 R-02 lacks full cross-panel arithmetic, 20 shared scope selector needs legal review. R-07 batch, R-12 food, R-13 calibrated weight remain independent. No new enforceable checks.
+
+Next prompt — run Prompt 2 audit and Prompt 4 harness on permitted inputs. Preserve the frozen split. Continue offline monitoring tests independently.
+
+### Offline evaluation and publication safeguards · follows c8db42d
+
+| Prompt | Evidence and changes | Limits and next action |
+|---|---|---|
+| 0 | 57359d3 passed GitHub Actions 51921413660. c8db42d run 51921637953 started. | Check each revision separately. |
+| 2 | benchmarks/metrology.py reproduces card arithmetic, 635/159 images and 3799/961 regions expected. Origin 119/40, unit price 90/30. Uses backend.dataset.check_leakage and vision_multi fingerprints. | No corpus downloaded. File integrity, product overlap and provenance unknown. 0/50. |
+| 4 | Validation-only paired adapter, optional YOLO OBB crops, inverse corner mapping, fallback, per-field measures. backend/calibration.py counts wrong values as missed targets as well as false positives. Docker test target includes benchmark module. | Synthetic unit inputs only. Local Tesseract lacks Hindi. No weights, training, model rankings, peak RSS or false-failure estimates. |
+| 5 | Mixed case covered in sandbox. | Still need exact scenario through UI, PDF, rescan and persistent services. |
+| 6 | backend/source_watch.py records offline PDF digests, timestamps and failed reads. compliance_api.py checks independent review metadata, source status, India date and reruns fixtures before replacing a published version. | Monitoring disabled. No scheduled job, trusted live fetcher, semantic diff, automated rollback or real approval. Check database upgrade behaviour and renderer parity. |
+| 7 | python -m compileall -q backend and python -m unittest discover -s tests passed in isolated source subset, 11 tests including original fixture suite. | Verify CI before integration. Physical capture, HTTPS, identity provider, restoration, operational monitoring and legal review remain open. |
+
+Dataset ID order maps consumer care → consumer_contact, country → origin, expiry → use_by (confirm semantics), generic → product_name, manufacturer details → manufacturer, manufacturing date → manufacture_date, MRP block → mrp, net quantity → net_quantity and unit sale price → unit_price. No independent packer, importer, batch or language labels. Boxes do not verify text.
+
+Run python -m benchmarks.metrology /private/pinned-export /private/products.json with the pinned images and labels directories and a relative path to product ID dictionary. Keep exports outside Git. Review overlap and missing IDs before use. Do not use vendor validation as final test. For local compare(samples, engines), supply path, split=val, authorized=true, verified=true and truth mapping field keys to normalized strings. Use read_fields with OCR_ENGINE set separately per process, or yolo_adapter with a local model in matching class order. Include a common baseline in each comparison. Only validation predictions may guide tuning. Time includes preprocessing, process CPU excludes child processes. Use a separate frozen evaluation for final results.
+
+Next prompt — inspect GitHub Actions on feature/inspection-evidence. Fix failures before proceeding. Verify the Prompt 5 mixed case in a disposable full stack and compare report snapshot with PDF. Keep all drafts inactive. Resume photo work only with authorized data. Record commit, results, blockers and next action here.
+
+### Food citations and mixed PDF · follows 82600c5
+
+26 Dec · GitHub [51921637953](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921637953) on c8db42d passed 232 Python tests with two warnings and 24 Node tests, browser checks, 30 concurrent scans, 120 cross-user denials and confidentiality checks. [51921944093](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921944093) covers 82600c5.
+
+| Prompt | Change and evidence | Still open |
+|---|---|---|
+| 1 | [FSSAI compendium IX pp. 18–19](https://www.fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf) distinguishes imported food labelling 5(11) from origin 5(12), instructions 5(13) and allergens 5(14). Fixed FS-10 to FS-12 and draft citations R-10 v3 and R-12 v2. 8 inspection tests and 4 benchmark tests passed locally. | Check Gazette amendment history, processing in a second country, transitional provisions and existing seeded versions. A compendium is a research aid. No approvals changed. |
+| 5 | tests/test_phase5_compliance.py adds text extraction assertions for mixed synthetic demo snapshot and exclusion of draft content. Report.tsx shows Draft Sandbox separately. | Check CI for renderer results. Never copy draft conclusions into released reports. A controlled snapshot test does not exercise camera, worker, reload or cross-user access. |
+
+Next executable prompt — start at the tip of feature/inspection-evidence. Verify the latest Actions job and rerun scripts/verify.sh in a provisioned environment. Use Prompt 5 with two authorized synthetic panels through React, FastAPI, PostgreSQL and MinIO. Compare persisted demo findings with PDF text, confirm draft isolation, linked rescan and user isolation. Record blockers and commits. Do not merge, deploy or activate rules.
+
+### Amendment evidence queue · 26 Dec 2026
+
+These links supplement existing rows. They do not modify effective production rules. No scheduled activation. Review applicability, transitional language, later corrections and authoritative Gazette copies before implementation.
+
+| Existing scope | Notification and date | Evidence needed and boundary test |
+|---|---|---|
+| PC-01, Rule 26(a) | [881(E), 2 Dec 2025](https://consumeraffairs.gov.in/public/upload/files/2nd%20PCR%20Pan%20Masala_1764736734.pdf), effective 1 Feb 2026 | Pan masala exception to the small-pack exemption. Compare 31 Jan and 1 Feb with a control category. Require product classification and quantity evidence. Do not rely on free-text exemption assertions. |
+| PC-11, separate Rule 6(10A) | [128(E), 13 Feb 2026](https://consumeraffairs.gov.in/public/upload/files/2026.02.13%20PCR%201st%20COO%20Filter%20on%20e-commerce%20websites_1771231030.pdf) specifies 1 July 2026. [312(E), 27 Apr 2026](https://consumeraffairs.gov.in/public/upload/files/2026.4.27%20PCR%202nd%20COO%20from%201.7.2027_1777348487.pdf) substitutes the subrule from 1 July 2027. | Imported goods offered online. Test searchable and sortable origin filters with listing evidence. A package photo cannot demonstrate this. Escalate the intervening period for legal reconciliation. Do not infer retroactive deferral. |
+| EC-01 and PC-04 related, separate consumer protection duty | [789(E), 9 Sep 2026](https://consumeraffairs.gov.in/public/upload/files/E%20Commerce%20Amendment%20Rules%202026_1789128659.pdf), para 3(a), Rule 4(6), 1 Jan 2027 | Compare 31 Dec and 1 Jan. Require platform evidence for importer and origin details. Keep distinct from physical pack text and filter behaviour. |
+
+Review sequence — confirm original Gazette and supersession dates, select channel and responsible entity, document exceptions, add dated negative controls, run offline fixtures, then request qualified review. All three are research tasks. Generic scope tests do not verify these legal interpretations.
+
+### Verified handoff · 26 December 2026
+
+| Commit | Actions | Outcome | Next |
+|---|---|---|---|
+| 57359d3 | [51921413660](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921413660) | Passed, reconciliation | Review source gaps |
+| c8db42d | [51921637953](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921637953) | Passed, 232 Python and 24 Node | Benchmark and publication checks |
+| 82600c5 | [51921944093](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921944093) | Passed, 238 Python and 24 Node | Test mixed PDF |
+| 17a69eb | [51922199448](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51922199448) | Passed, 239 Python with 2 warnings, 24 Node, browser scripts, 30/30 concurrent scans and 120/120 peer denials. Synthetic mixed PDF text checked. | Prompt 5 full-stack verification |
+
+No change to legal counters or real photos. UI and PDF were tested separately. The PDF fixture tests rendering, not end-to-end data transfer. Treat the chart above as historical evidence tied to each SHA. Only documentation follows the last tested code in this handoff.
+
+**Resume Prompt 5** — on feature/inspection-evidence, verify branch tip and CI. Read AGENTS.md and this chart. Run the two-panel case in a disposable full stack with ₹40, 120 g, ₹0.50/g and a cropped contact panel. Verify saved demo findings, evidence geometry, PDF, linked rescan, reload and user isolation. Preserve draft exclusion. Test upgraded databases with pre-existing draft IDs. Record evidence and remaining blockers. Keep monitoring off and legal rules inactive. Do not merge or deploy.

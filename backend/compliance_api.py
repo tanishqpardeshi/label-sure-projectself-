@@ -7,7 +7,9 @@ maintainer actor and explicitly published. Existing /api/rules demo workflow sta
 from __future__ import annotations
 
 from copy import deepcopy
+from datetime import datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -510,6 +512,17 @@ def publish_rule(record_id: str, body: NoteBody, s: DB, user: Actor):
         raise HTTPException(404, "Rule record unavailable.")
     if rec.state != "approved" or rec.approval_status != "APPROVED":
         raise HTTPException(409, "Only an independently APPROVED rule version may be published.")
+    if (not rec.reviewer_id or rec.reviewer_id in (rec.submitted_by, rec.created_by)
+            or not rec.decided_at or not (rec.review_note or "").strip()):
+        raise HTTPException(409, "Independent review evidence is missing.")
+    src = s.scalar(select(RegulatorySource).filter_by(code=rec.source_code).with_for_update())
+    if not src or src.source_status != "SOURCE_VERIFIED":
+        raise HTTPException(409, "Recheck the regulatory source before publication.")
+    issue = compliance.publication_issue(
+        {**rec.definition, "rule_id": rec.rule_id}, datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    )
+    if issue:
+        raise HTTPException(409, issue)
     for prev_active in s.scalars(select(ComplianceRuleRecord).filter_by(rule_id=rec.rule_id, state="published").with_for_update()):
         prev_active.state = "superseded"
         prev_active.approval_status = "SUPERSEDED"
