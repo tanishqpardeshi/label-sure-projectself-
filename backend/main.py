@@ -30,6 +30,7 @@ from . import (
     compliance_api,
     config,
     core,
+    dataset_api,
     identity,
     india,
     operations,
@@ -107,6 +108,7 @@ app.include_router(operations.router)
 app.include_router(special.router)
 app.include_router(account.router)
 app.include_router(admin_api.router)
+app.include_router(dataset_api.router)
 app.include_router(review.router)
 app.include_router(india.router)
 app.include_router(compliance_api.router)

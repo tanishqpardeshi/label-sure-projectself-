@@ -1,6 +1,14 @@
-**Latest merged `main`: `e2efa6d` (PR #4)** · **Active PR branch: `feature/phase-5-6-fastapi-parity`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `243` Python, `24` Node, `30/30` concurrent, `120/120` denials.
+## 26 Dec 2026 · Phase 6.1 collection review
 
-**26 Dec 2026 update** · PR #2, #3, and #4 merged into protected `main`. FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity and Prompt 5 synthetic two-panel verified on `feature/phase-5-6-fastapi-parity`. No production or legal approval.
+PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
+
+Local validator smoke test passed. Check the latest [PR checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/6/checks) for full results. No training, release or approvals. Still 0/50 independent products and 0/45 approvals. The 1,117 ambiguous similarity pairs and image permissions remain open.
+
+**Next prompt** — verify PR #6 checks and run a private collection pilot with five authorized products, three panels each. Assign groups before collection. Annotate test panels before freezing through manifest import. Verify exported files against local images and test split isolation. Keep final test images out of tuning. Record actual consent, counts and errors privately. Publish only aggregate results and commit IDs. Keep all legal drafts inactive.
+
+**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active PR #6 branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `255` Python, `24` Node, `30/30` concurrent, `120/120` denials.
+
+**26 Dec 2026 update** · Phase 6.1 complete on PR #6: deterministic leakage-free splits (`637`/`157`, `0` cross-split overlaps), 4-layer validator, separated benchmark metrics + isolated subprocess runner, and maintainer-only `/api/dataset/*` collection API. No YOLO training, production deployment, or legal approval.
 
 # Verification index
 
@@ -78,3 +86,7 @@ Verified OCR attempt limits, batch membership, analytics filters and suppression
 26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.
 
 26 Dec · **Phase 5.6** on `feature/phase-5-6-fastapi-parity` (from merged `main` @ `e2efa6d`): FastAPI `/api/users`, `/api/audit`, `/api/privacy` parity (`backend/admin_api.py`, `tests/test_admin_api.py` `4/4`) + live Prompt 5 synthetic two-panel (`Rs. 0.50/g` full E2E, literal `₹ 0.50/g` safely `Unverified`) + Playwright admin UI verified. `243` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [INSPECTION_TRACKER.md](INSPECTION_TRACKER.md#checkpoint-log).
+
+26 Dec · **Phase 6** on `feature/phase-6-dataset-engineering` (from merged `main` @ `2a8d0bb`, PR #5 `ffc632f` hardened & merged): Audited `arnavgrao/LegalMetrologyDataset` (`93082956`) in `.local/hf_legal_metrology/` (`794` images, `4,760` boxes, `0` corrupt, `38` product groups / `22` EANs / `1` SHA-256 / `50` `dHash ≤ 6` cross-split leaks, `UNRESOLVED_IMAGE_RIGHTS`). Added `ocr_ground_truth.schema.json`, `real_collection_template.json` (`0/50`), extended `benchmarks/metrology.py`, and added `tests/test_dataset_audit.py`. See [PHASE_6_DATASET_AUDIT.md](PHASE_6_DATASET_AUDIT.md).
+
+26 Dec · **Phase 6.1** on `feature/phase-6-dataset-engineering` (PR #6): Deterministic cleaning (`benchmarks/dataset_cleaning.py` → `618` clusters, `637`/`157`, `0` cross-split overlaps), shared 4-layer validator (`backend/dataset.py`), separated metrics + isolated subprocess runner (`benchmarks/metrology_metrics.py`), maintainer-only `/api/dataset/*` (`backend/dataset_api.py`), `255/255` Python, `24/24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [PHASE_6_1_DATASET_CLEANING.md](PHASE_6_1_DATASET_CLEANING.md).

@@ -1,0 +1,30 @@
+{
+  "schema": "../annotations/ocr_ground_truth.schema.json",
+  "dataset_version": "6.0-template",
+  "status": "COLLECTION_NOT_STARTED",
+  "meets_initial_target": false,
+  "actual_real_products": 0,
+  "actual_real_images": 0,
+  "target_real_products": 50,
+  "target_real_images": 150,
+  "required_coverage": {
+    "categories": [
+      "food_and_beverages (snacks, biscuits, dairy, beverages, grocery)",
+      "cosmetics",
+      "household",
+      "imported"
+    ],
+    "languages": ["eng", "hin", "eng+hin"],
+    "physical_conditions": [
+      "curved_packaging",
+      "glare_and_reflections",
+      "low_light",
+      "small_printed_text",
+      "manufacturing_and_expiry_stamps",
+      "rupee_symbol_variations (₹, Rs., Rs, INR)"
+    ],
+    "split_policy": "Group by product_id AND dHash proximity <= 6 via backend/dataset.py::assign_product_splits. Lock frozen test split before tuning."
+  },
+  "privacy_and_rights_policy": "Collect only independently authorized photographs. Keep raw images and *.local.json manifests outside Git.",
+  "entries": []
+}

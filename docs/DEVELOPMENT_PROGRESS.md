@@ -1,3 +1,11 @@
+## 26 Dec 2026 · Phase 6.1 collection review
+
+PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
+
+Local validator smoke test passed. Check the latest [PR checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/6/checks) for full results. No training, release or approvals. Still 0/50 independent products and 0/45 approvals. The 1,117 ambiguous similarity pairs and image permissions remain open.
+
+**Next prompt** — verify PR #6 checks and run a private collection pilot with five authorized products, three panels each. Assign groups before collection. Annotate test panels before freezing through manifest import. Verify exported files against local images and test split isolation. Keep final test images out of tuning. Record actual consent, counts and errors privately. Publish only aggregate results and commit IDs. Keep all legal drafts inactive.
+
 # Development record
 
 1. Established the initial Alembic migration and checked the 41 deterministic engine and PDF tests. The early handoff covered this milestone.
@@ -43,4 +51,16 @@ Verified — independently reviewed replacements and withdrawals retire the sele
 - Implemented FastAPI maintainer-only `/api/users`, `/api/audit`, `/api/privacy` parity (`backend/admin_api.py`, mounted in `backend/main.py`, `tests/test_admin_api.py` `4/4`). No schema migration needed (`a9f3e2c1b4d8 → 755cb25bbd57 → a9f3e2c1b4d8` round-trip verified).
 - Verified Prompt 5 two-panel synthetic case end-to-end on Docker Compose (PostgreSQL 16, MinIO, worker, Tesseract `eng+hin`, ReportLab PDF), literal `₹ 0.50/g` honesty (`Unverified`), linked rescan immutability, peer `404` isolation, session revocation (`401`), live privacy deletion (`200 confirmed`), and Playwright `#users`/`#audit`/`#privacy` (`desktop` & `360px` mobile, zero overflow).
 - Fresh `scripts/verify.sh` + `ruff check backend tests benchmarks` + `npm run check`: **243/243** Python (host & Docker `labelsure:test`, 2 httpx2 warnings), **24/24** Node, **4/4** `test_engine_candidates.py`, **30/30** concurrent scans (`120/120` denials), **0** confidentiality matches in `244` tracked files. See [INSPECTION_TRACKER.md](INSPECTION_TRACKER.md#checkpoint-log).
+
+## 26 December 2026 · PR #5 Merge & Phase 6 Dataset Engineering
+- Hardened `backend/admin_api.py` cleanup (`_CLEANUP_LOCK` + PostgreSQL `pg_advisory_xact_lock`, atomic pre-commit `pending_cleanup`, live `ImageAsset` reference re-check) with 3 new regression tests (`246/246` Python, `24/24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches).
+- Merged **PR #5** (`feature/phase-5-6-fastapi-parity` @ `ffc632f` → `main` @ `2a8d0bb4e4d05f8be4dc5d609eb584144ae41997`; `pull_request` CI `51937242247` success, `push` CI `51937236071` success on rerun).
+- Audited pinned HF dataset `arnavgrao/LegalMetrologyDataset` (`93082956d77a52ef105e81711f904e7c535fac31`) inside gitignored `.local/hf_legal_metrology/` (`794` images, `4,760` boxes, `0` corrupt/bad; **`UNRESOLVED_IMAGE_RIGHTS`**, `38` product groups / `22` EANs / `1` exact SHA-256 / `50` `dHash ≤ 6` cross-split leaks, `6` microscopic boxes, `0` OCR transcripts). See [PHASE_6_DATASET_AUDIT.md](PHASE_6_DATASET_AUDIT.md).
+- Added four-layer `datasets/annotations/ocr_ground_truth.schema.json`, `datasets/manifests/real_collection_template.json` (`0/50` real products), extended `benchmarks/metrology.py` (`full_audit`, `extract_product_group`, `f1`/`cer`/`wer`/`false_pass_rate`/`false_fail_rate`/`peak_rss_mb`), and added `tests/test_dataset_audit.py`. No YOLO training; default OCR engine unchanged; `0/45` legal rules approved.
+
+## 26 December 2026 · Phase 6.1 Dataset Cleaning, Separated Metrics & Collection API
+- Ran deterministic `benchmarks/dataset_cleaning.py` on `.local/hf_legal_metrology/` (`source_files_modified=false`): `618` clusters, **`637`/`157`** split (`3,730`/`1,030` annotations), **`0`** product/EAN/SHA-256/`dHash ≤ 6` cross-split overlaps (`1,117` ambiguous `7–10` pairs queued for review). Rights remain `UNRESOLVED_IMAGE_RIGHTS`.
+- Added shared 4-layer validator (`backend/dataset.py`), separated detection/OCR/field/compliance/performance metrics & isolated subprocess runner (`benchmarks/metrology_metrics.py`, `benchmarks/metrology.py`), maintainer-only `/api/dataset/*` (`backend/dataset_api.py`, mounted in `backend/main.py`), `Dockerfile` `test` stage copies, `tests/test_phase6_1.py`, and docs (`PHASE_6_1_DATASET_CLEANING.md`, `DATA_COLLECTION_GUIDE.md`, `BENCHMARK_METHODOLOGY.md`).
+- Full `scripts/verify.sh` + `ruff` + `npm run check`: **`255/255`** Python (`2` httpx2 warnings), **`24/24`** Node, `3` browser suites PASS, **`30/30`** concurrent scans (**`120/120`** denials), **`0`** confidentiality matches (`250` tracked files). No YOLO training; `0/45` legal rules approved.
+
 

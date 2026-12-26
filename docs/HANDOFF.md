@@ -1,4 +1,30 @@
-**Latest merged `main`: `e2efa6d` (PR #4)** · **Active PR branch: `feature/phase-5-6-fastapi-parity`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `243` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
+## 26 Dec 2026 · Phase 6.1 collection review
+
+PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
+
+Local validator smoke test passed. Check the latest [PR checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/6/checks) for full results. No training, release or approvals. Still 0/50 independent products and 0/45 approvals. The 1,117 ambiguous similarity pairs and image permissions remain open.
+
+**Next prompt** — verify PR #6 checks and run a private collection pilot with five authorized products, three panels each. Assign groups before collection. Annotate test panels before freezing through manifest import. Verify exported files against local images and test split isolation. Keep final test images out of tuning. Record actual consent, counts and errors privately. Publish only aggregate results and commit IDs. Keep all legal drafts inactive.
+
+**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active PR #6 branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `255` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
+
+## Phase 6.1 Dataset Cleaning, Separated Metrics & Collection Utility (Dec 26, 2026)
+
+- **Deterministic Cleaning (`PHASE_6_1_DATASET_CLEANING.md`)**: `benchmarks/dataset_cleaning.py` clustered `794` images (`4,760` annotations) into `618` groups (`source_files_modified=false`): **`637` train / `157` val**, cross-split overlaps `38→0` product groups, `22→0` EANs, `1→0` SHA-256, `50→0` `dHash ≤ 6` (`leak_free_after=true`; `1,117` ambiguous `7–10` pairs queued). Rights stay `UNRESOLVED_IMAGE_RIGHTS`.
+- **4-Layer Validator & Separated Metrics (`BENCHMARK_METHODOLOGY.md`)**: Shared `backend/dataset.py::validate_ground_truth_record` (aligned to `dev`/`calibration`/`test` `SPLITS`, protects frozen `test`). `benchmarks/metrology_metrics.py` separates detection (OBB IoU, `mAP50`/`mAP50-95`), raw OCR (`CER`/`WER`/exact/by-language), field extraction (`P`/`R`/`F1`/unit/`unverified_rate`), compliance (`NOT_EVALUATED` without reviewed outcomes), and isolated subprocess performance (`init_time_s`, median/p95, child `peak_rss_mb`).
+- **Maintainer Collection API (`DATA_COLLECTION_GUIDE.md`)**: Added `/api/dataset/*` (`backend/dataset_api.py`, mounted in `backend/main.py`; `401`/`403` maintainer-only; private files under `LABELSURE_DATA/datasets/collection/` mode `0700`).
+- **Verified**: `scripts/verify.sh` + `ruff` + `npm run check`: **`255/255`** Python (`2` httpx2 warnings), **`24/24`** Node, `3` browser suites PASS, `benchmark.py` **`30/30`** (`120/120` denials), `confidentiality.py` **`0` matches** (`250` tracked files). No YOLO training; `0/45` legal rules approved; `0/50` real photos.
+
+---
+
+## Phase 6 Dataset Engineering & OCR Benchmark Preparation (Dec 26, 2026)
+
+- **PR #5 (`feature/phase-5-6-fastapi-parity` @ `ffc632f` → `main`)**: **MERGED** at **`2a8d0bb4e4d05f8be4dc5d609eb584144ae41997`** after hardening [`backend/admin_api.py`](../backend/admin_api.py) (locking, atomic pre-commit `pending_cleanup`, live reference re-check) + 3 new regression tests (`246/246` Python, `24/24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches; `pull_request` CI `51937242247` & `push` rerun `51937236071` success).
+- **HF Dataset Audit ([`PHASE_6_DATASET_AUDIT.md`](PHASE_6_DATASET_AUDIT.md))**: Audited `arnavgrao/LegalMetrologyDataset` @ `93082956d77a52ef105e81711f904e7c535fac31` in gitignored `.local/hf_legal_metrology/` (`1,590/1,590` files, `295.2 MiB`, `0` failed; zero images committed). Confirmed `794` images (`635`/`159`), `4,760` boxes (`3,799`/`961`), `0` corrupt/bad/missing/unknown. Found **`UNRESOLVED_IMAGE_RIGHTS`**, **`38` product groups / `22` EANs / `1` exact SHA-256 / `50` `dHash ≤ 6` cross-split leaks**, `6` tiny boxes (`rel_area < 0.0001`), `691` boxes rotated `> 2°` (`max=44.3°`), and zero OCR transcripts.
+- **Ground Truth & Benchmark Harness**: Added four-layer [`datasets/annotations/ocr_ground_truth.schema.json`](../datasets/annotations/ocr_ground_truth.schema.json), [`datasets/manifests/real_collection_template.json`](../datasets/manifests/real_collection_template.json) (`0/50` real photos), extended [`benchmarks/metrology.py`](../benchmarks/metrology.py) (`extract_product_group`, `full_audit --full`, `f1`/`cer`/`wer`/`false_pass_rate`/`false_fail_rate`/`peak_rss_mb`), and added [`tests/test_dataset_audit.py`](../tests/test_dataset_audit.py). No YOLO training; default OCR engine unchanged; `0/45` legal rules approved.
+- **Exact Next Checkpoint**: Collect `50` authorized real commercial products (`~150` panel photos) with independent 4-layer annotations, run product-grouped paired OCR comparison (`tesseract`, `paddle`, `hybrid`, optional YOLO-OBB), and pursue qualified legal review in `docs/LEGAL_REVIEW.csv`.
+
+---
 
 ## Phase 5.6 FastAPI Admin Parity & Prompt 5 Verification (Dec 26, 2026)
 
