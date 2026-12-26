@@ -1018,33 +1018,137 @@ def compare_preannotations(primary: dict[str, Any], secondary: dict[str, Any]) -
     }
 
 
+EVIDENCE_STATES: tuple[str, ...] = (
+    "DETECTED",
+    "OCR_NOT_DETECTED",
+    "UNREADABLE",
+    "NOT_PHOTOGRAPHED",
+    "CONFIRMED_MISSING",
+    "NOT_APPLICABLE",
+    "CONTEXT_REQUIRED",
+    "CONFLICTING",
+)
+
+ORIGIN_CONTEXTS: tuple[str, ...] = (
+    "DOMESTIC_CONFIRMED",
+    "IMPORTED_CONFIRMED",
+    "UNKNOWN",
+    "CONFLICTING",
+)
+
+_DOMESTIC_ORIGIN_RE = re.compile(
+    r"\b(?:made\s+in\s+india|product\s+of\s+india|country\s+of\s+origin\s*[:\-]?\s*india)\b",
+    re.IGNORECASE,
+)
+_IMPORTED_ORIGIN_RE = re.compile(
+    r"\b(?:imported\s+by|importer\s*[:\-]|made\s+in\s+(?!india\b)[a-z][a-z\s]{2,20}|product\s+of\s+(?!india\b)[a-z][a-z\s]{2,20})\b",
+    re.IGNORECASE,
+)
+
+
+def barcode_registration_info(barcode: str | None) -> dict[str, str]:
+    """Return GS1 prefix registration info strictly separate from country-of-origin proof."""
+    code = normalize_barcode(barcode)
+    if code.startswith("890"):
+        return {
+            "prefix": "890",
+            "gs1_member_org": "GS1_INDIA",
+            "is_country_of_origin_proof": "false",
+        }
+    return {
+        "prefix": code[:3] if len(code) >= 3 else "",
+        "gs1_member_org": "OTHER_OR_UNKNOWN",
+        "is_country_of_origin_proof": "false",
+    }
+
+
+def resolve_origin_context(
+    prod: dict[str, Any],
+    *,
+    ocr_text: str = "",
+    has_importer_field: bool = False,
+    human_origin_review: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Determine explicit country-of-origin context without inferring from GS1 barcode prefix.
+
+    A barcode starting with `890` only indicates GS1 India membership and MUST NOT be treated
+    as proof of domestic manufacture.
+    """
+    barcode_reg = barcode_registration_info(prod.get("code"))
+    if human_origin_review and human_origin_review.get("origin_context") in ORIGIN_CONTEXTS:
+        ctx = str(human_origin_review["origin_context"])
+        return {
+            "origin_context": ctx,
+            "source": "human_verified",
+            "verified": True,
+            "barcode_registration": barcode_reg,
+            "signals": list(human_origin_review.get("signals") or []),
+        }
+
+    # Unverified OCR/text cues only flag potential conflicts or candidates; never fabricate
+    # confirmed origin from barcode prefix or unverified community metadata.
+    domestic_hit = bool(_DOMESTIC_ORIGIN_RE.search(ocr_text or ""))
+    imported_hit = bool(has_importer_field or _IMPORTED_ORIGIN_RE.search(ocr_text or ""))
+    signals: list[str] = []
+    if domestic_hit:
+        signals.append("ocr_domestic_text")
+    if imported_hit:
+        signals.append("ocr_imported_or_foreign_origin_text")
+
+    if domestic_hit and imported_hit:
+        ctx = "CONFLICTING"
+    elif domestic_hit or imported_hit:
+        # Unverified OCR cue alone is insufficient to assert DOMESTIC_CONFIRMED / IMPORTED_CONFIRMED.
+        ctx = "UNKNOWN"
+    else:
+        ctx = "UNKNOWN"
+
+    return {
+        "origin_context": ctx,
+        "source": "unverified_ocr_cues" if signals else "none",
+        "verified": False,
+        "barcode_registration": barcode_reg,
+        "signals": signals,
+    }
+
+
 def compute_field_coverage(
     products_acquired: list[dict[str, Any]],
     preannotations_by_id: dict[str, dict[str, Any]],
+    *,
+    human_reviews: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute 17-field coverage separating OCR-visible evidence from OFF community metadata.
+    """Compute 17-field evidence matrix using 8 explicit states and explicit origin context.
 
-    Status vocabulary per product x field:
-    - visible: detected in OCR/barcode output on at least one downloaded panel
-    - unreadable: panel(s) present but flagged severe quality issue and no OCR hit
-    - not_photographed: required panel role is missing from the downloaded image set
-    - missing: back/front panels present with suitable quality, yet OCR found no hit
-    - not_applicable: conditional field not established as applicable (e.g. importer for domestic)
+    Evidence states:
+    - DETECTED: detected by OCR/barcode decoding or verified human review on a panel
+    - OCR_NOT_DETECTED: suitable panel(s) present, OCR returned no hit (NOT confirmed missing)
+    - UNREADABLE: panel(s) present but flagged severe quality issue and no OCR hit
+    - NOT_PHOTOGRAPHED: required panel role is missing from the downloaded image set
+    - CONFIRMED_MISSING: ONLY set via explicit human review with complete relevant coverage
+    - NOT_APPLICABLE: ONLY set when confirmed inapplicable (e.g. importer + DOMESTIC_CONFIRMED)
+    - CONTEXT_REQUIRED: applicability cannot be resolved (e.g. importer + UNKNOWN origin)
+    - CONFLICTING: conflicting OCR values across panels or conflicting origin signals
     """
     counts: dict[str, Counter[str]] = {k: Counter() for k in FIELD_COVERAGE_KEYS}
+    origin_counts: Counter[str] = Counter()
     off_meta_presence: Counter[str] = Counter()
     per_product: list[dict[str, Any]] = []
+    reviews = human_reviews or {}
 
     for bundle in products_acquired:
         prod = bundle["product"]
+        code = prod["code"]
         images = bundle["images"]
         if not images:
             continue
         panels = {img["panel"] for img in images}
         any_suitable = any(img.get("usable") for img in images)
         found_keys: set[str] = set()
+        value_sets: dict[str, set[str]] = defaultdict(set)
         raw_texts: list[str] = []
         has_decoded_barcode = False
+        extracted_all: list[dict[str, Any]] = []
 
         for img in images:
             ann = preannotations_by_id.get(img["image_id"])
@@ -1052,9 +1156,12 @@ def compute_field_coverage(
                 continue
             raw_texts.append(ann.get("raw_text", ""))
             for f in ann.get("extracted_fields", []):
+                extracted_all.append(f)
                 mapped = _OCR_TO_COVERAGE_MAP.get(str(f.get("key", "")).lower())
-                if mapped and (f.get("value") or f.get("raw")):
+                val = str(f.get("value") or f.get("raw") or "").strip()
+                if mapped and val:
                     found_keys.add(mapped)
+                    value_sets[mapped].add(val.casefold())
             if ann.get("decoded_codes"):
                 has_decoded_barcode = True
 
@@ -1075,38 +1182,89 @@ def compute_field_coverage(
             off_meta_presence["product_name"] += 1
         if prod.get("quantity_amount"):
             off_meta_presence["net_quantity"] += 1
-        if prod.get("code"):
+        if code:
             off_meta_presence["barcode"] += 1
+
+        prod_review = reviews.get(code) or {}
+        origin_info = resolve_origin_context(
+            prod,
+            ocr_text=joined,
+            has_importer_field="importer" in found_keys,
+            human_origin_review=prod_review.get("origin_review"),
+        )
+        origin_ctx = origin_info["origin_context"]
+        origin_counts[origin_ctx] += 1
+
+        confirmed_missing_fields = {
+            k
+            for k, meta in (prod_review.get("field_reviews") or {}).items()
+            if isinstance(meta, dict)
+            and meta.get("confirmed_missing") is True
+            and meta.get("complete_panel_coverage") is True
+            and meta.get("verified_by_human") is True
+        }
 
         row_status: dict[str, str] = {}
         has_back = "Back" in panels or len(images) >= 2
         has_front = "Front" in panels or len(images) >= 1
         for field in FIELD_COVERAGE_KEYS:
-            if field in found_keys:
-                st = "visible"
-            elif field in ("importer",):
-                st = "not_applicable"
+            if field == "importer":
+                if origin_ctx == "CONFLICTING":
+                    st = "CONFLICTING"
+                elif origin_ctx == "DOMESTIC_CONFIRMED":
+                    st = "NOT_APPLICABLE"
+                elif origin_ctx == "UNKNOWN":
+                    st = "DETECTED" if field in found_keys else "CONTEXT_REQUIRED"
+                elif field in found_keys:
+                    st = "CONFLICTING" if len(value_sets.get(field, set())) > 1 else "DETECTED"
+                elif field in confirmed_missing_fields:
+                    st = "CONFIRMED_MISSING"
+                elif not any_suitable:
+                    st = "UNREADABLE"
+                elif not has_back:
+                    st = "NOT_PHOTOGRAPHED"
+                else:
+                    st = "OCR_NOT_DETECTED"
+            elif field == "country_of_origin" and origin_ctx == "CONFLICTING":
+                st = "CONFLICTING"
+            elif field in found_keys:
+                st = "CONFLICTING" if len(value_sets.get(field, set())) > 1 else "DETECTED"
+            elif field in confirmed_missing_fields:
+                st = "CONFIRMED_MISSING"
             elif not any_suitable:
-                st = "unreadable"
-            elif field in ("product_name",) and not has_front:
-                st = "not_photographed"
-            elif field not in ("product_name",) and not has_back:
-                st = "not_photographed"
+                st = "UNREADABLE"
+            elif field == "product_name" and not has_front:
+                st = "NOT_PHOTOGRAPHED"
+            elif field != "product_name" and not has_back:
+                st = "NOT_PHOTOGRAPHED"
             else:
-                st = "missing"
+                st = "OCR_NOT_DETECTED"
             row_status[field] = st
             counts[field][st] += 1
-        per_product.append({"barcode": prod["code"], "panels": sorted(panels), "fields": row_status})
+        per_product.append(
+            {
+                "barcode": code,
+                "barcode_registration": origin_info["barcode_registration"],
+                "origin_context": origin_ctx,
+                "origin_evidence": origin_info,
+                "panels": sorted(panels),
+                "fields": row_status,
+            }
+        )
 
     total_products = len(per_product)
     return {
         "evaluated_products": total_products,
+        "evidence_states": list(EVIDENCE_STATES),
+        "origin_context_counts": dict(origin_counts),
         "matrix": {field: dict(counts[field]) for field in FIELD_COVERAGE_KEYS},
         "off_community_metadata_only": dict(off_meta_presence),
         "products": per_product,
         "note": (
-            "OFF community metadata is counted separately and NEVER counted as visible OCR evidence. "
-            "Missing or unphotographed declarations are NOT classified as legal violations."
+            "GS1 barcode prefix 890 indicates registration only and is NEVER treated as proof of "
+            "domestic manufacture. OCR_NOT_DETECTED is NOT a confirmed missing declaration; "
+            "CONFIRMED_MISSING requires explicit human verification with complete panel coverage. "
+            "OFF community metadata is counted separately and NEVER treated as visible OCR evidence."
         ),
     }
 

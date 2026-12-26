@@ -276,14 +276,61 @@ def test_field_coverage_disagreement_and_leak_free_manifest() -> None:
     }
     cov = compute_field_coverage(bundles, preanns)
     by_code = {p["barcode"]: p["fields"] for p in cov["products"]}
-    assert by_code["8901000000001"]["mrp"] == "visible"
-    assert by_code["8901000000001"]["fssai_license"] == "visible"
-    assert by_code["8901000000001"]["ingredients"] == "visible"
-    # Net qty is in OFF metadata only — MUST NOT be counted as visible!
-    assert by_code["8901000000001"]["net_quantity"] == "not_photographed"
+    by_prod = {p["barcode"]: p for p in cov["products"]}
+    assert by_code["8901000000001"]["mrp"] == "DETECTED"
+    assert by_code["8901000000001"]["fssai_license"] == "DETECTED"
+    assert by_code["8901000000001"]["ingredients"] == "DETECTED"
+    # Net qty is in OFF metadata only — MUST NOT be counted as DETECTED!
+    assert by_code["8901000000001"]["net_quantity"] == "NOT_PHOTOGRAPHED"
     assert cov["off_community_metadata_only"]["net_quantity"] == 2
-    assert by_code["8901000000002"]["mrp"] == "unreadable"
-    assert by_code["8901000000001"]["importer"] == "not_applicable"
+    assert by_code["8901000000002"]["mrp"] == "UNREADABLE"
+    # GS1 890 prefix MUST NOT imply domestic manufacture or NOT_APPLICABLE importer!
+    assert by_prod["8901000000001"]["origin_context"] == "UNKNOWN"
+    assert by_prod["8901000000001"]["barcode_registration"]["is_country_of_origin_proof"] == "false"
+    assert by_code["8901000000001"]["importer"] == "CONTEXT_REQUIRED"
+
+    # Explicit origin contexts + CONFIRMED_MISSING gate + CONFLICTING cross-panel values.
+    bundles_ext = [
+        {
+            "product": {"code": "8901000000010", "product_name": "Dom"},
+            "images": [{"image_id": "d1", "panel": "Front", "usable": True}, {"image_id": "d2", "panel": "Back", "usable": True}],
+        },
+        {
+            "product": {"code": "8901000000011", "product_name": "Imp"},
+            "images": [{"image_id": "m1", "panel": "Front", "usable": True}, {"image_id": "m2", "panel": "Back", "usable": True}],
+        },
+        {
+            "product": {"code": "8901000000012", "product_name": "Conf"},
+            "images": [{"image_id": "c1", "panel": "Front", "usable": True}, {"image_id": "c2", "panel": "Back", "usable": True}],
+        },
+    ]
+    pre_ext = {
+        "d1": {"image_id": "d1", "raw_text": "Made in India", "extracted_fields": [{"key": "mrp", "value": "40"}], "decoded_codes": []},
+        "d2": {"image_id": "d2", "raw_text": "", "extracted_fields": [{"key": "mrp", "value": "50"}], "decoded_codes": []},
+        "m1": {"image_id": "m1", "raw_text": "Imported by Demo Pvt Ltd", "extracted_fields": [], "decoded_codes": []},
+        "c1": {"image_id": "c1", "raw_text": "Made in India. Imported by Global Co.", "extracted_fields": [], "decoded_codes": []},
+    }
+    reviews_ext = {
+        "8901000000010": {
+            "origin_review": {"origin_context": "DOMESTIC_CONFIRMED"},
+            "field_reviews": {
+                "batch": {"confirmed_missing": True, "complete_panel_coverage": True, "verified_by_human": True},
+                # Incomplete coverage must NOT become CONFIRMED_MISSING.
+                "fssai_license": {"confirmed_missing": True, "complete_panel_coverage": False, "verified_by_human": True},
+            },
+        },
+        "8901000000011": {"origin_review": {"origin_context": "IMPORTED_CONFIRMED"}},
+    }
+    cov2 = compute_field_coverage(bundles_ext, pre_ext, human_reviews=reviews_ext)
+    p2 = {p["barcode"]: p for p in cov2["products"]}
+    assert p2["8901000000010"]["fields"]["importer"] == "NOT_APPLICABLE"
+    assert p2["8901000000010"]["fields"]["mrp"] == "CONFLICTING"
+    assert p2["8901000000010"]["fields"]["batch"] == "CONFIRMED_MISSING"
+    assert p2["8901000000010"]["fields"]["fssai_license"] == "OCR_NOT_DETECTED"
+    assert p2["8901000000011"]["fields"]["importer"] == "OCR_NOT_DETECTED"
+    assert p2["8901000000012"]["origin_context"] == "CONFLICTING"
+    assert p2["8901000000012"]["fields"]["importer"] == "CONFLICTING"
+    assert p2["8901000000012"]["fields"]["country_of_origin"] == "CONFLICTING"
 
     dis = compare_preannotations(
         {"image_id": "i1", "engine": "tesseract", "extracted_fields": [{"key": "mrp", "value": "50"}]},
