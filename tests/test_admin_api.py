@@ -217,3 +217,172 @@ def test_privacy_retention_shared_image_preservation_and_cleanup_retry(client, l
     assert ok.json() == {"cleanup": "confirmed", "pending": 0}
     assert client.get("/api/privacy").json()["pending"] == 0
     assert not (Path(storage.ROOT) / "objects" / (shared_key + ".png")).exists()
+
+
+def test_cleanup_retry_skips_reused_storage_key_and_preserves_bytes(client, login, process, monkeypatch):
+    maker = login("manufacturer")
+    sample = client.post("/api/sample").json()
+    process()
+    sample_id = sample["id"]
+
+    with Session(core.database) as s:
+        imgs = list(s.scalars(select(ImageAsset).filter_by(analysis_id=sample_id)))
+        assert len(imgs) == 2
+        img = imgs[0]
+        key = img.storage_key
+        other_key = imgs[1].storage_key
+        img_meta = (img.filename, img.panel, img.size_bytes, img.media_type, img.info)
+
+    login("maintainer")
+    real_remove = storage.remove
+    monkeypatch.setattr(storage, "remove", lambda _key: (_ for _ in ()).throw(OSError("offline")))
+    failed = client.request("DELETE", f"/api/privacy/{sample_id}", json={"confirm": sample_id, "count": 1})
+    assert failed.status_code == 503
+    assert client.get("/api/privacy").json()["pending"] == 2
+    obj_path = Path(storage.ROOT) / "objects" / (key + ".png")
+    other_path = Path(storage.ROOT) / "objects" / (other_key + ".png")
+    assert obj_path.exists() and other_path.exists()
+
+    # Before retry runs, another analysis reuses `key` (leaving `other_key` unreferenced).
+    with Session(core.database) as s:
+        reused = Analysis(owner_id=maker["id"], kind="standard", name="Reused key", context={"category": "Food"})
+        s.add(reused)
+        s.flush()
+        s.add(
+            ImageAsset(
+                analysis_id=reused.id,
+                filename=img_meta[0],
+                panel=img_meta[1],
+                size_bytes=img_meta[2],
+                media_type=img_meta[3],
+                info=img_meta[4],
+                storage_key=key,
+            )
+        )
+        s.commit()
+
+    removed_calls = []
+
+    def tracking_remove(k):
+        removed_calls.append(k)
+        return real_remove(k)
+
+    monkeypatch.setattr(storage, "remove", tracking_remove)
+    resp = client.post("/api/privacy/cleanup")
+    assert resp.status_code == 200
+    assert resp.json() == {"cleanup": "confirmed", "pending": 0}
+    # Reused key MUST never be removed and its bytes stay intact; unreferenced other_key IS removed.
+    assert removed_calls == [other_key, other_key + ".png"]
+    assert obj_path.exists()
+    assert not other_path.exists()
+    audit_actions = [e["action"] for e in client.get("/api/audit?q=privacy.cleanup.skipped_referenced").json()]
+    assert "privacy.cleanup.skipped_referenced" in audit_actions
+
+    # Repeated cleanup calls are safe and idempotent.
+    again = client.post("/api/privacy/cleanup")
+    assert again.status_code == 200
+    assert again.json() == {"cleanup": "confirmed", "pending": 0}
+
+
+def test_cleanup_persists_before_removal_for_interruption_recovery_and_concurrent_calls(
+    client, login, process, monkeypatch
+):
+    import threading
+
+    from backend import admin_api
+
+    maker = login("manufacturer")
+    sample = client.post("/api/sample").json()
+    process()
+    sample_id = sample["id"]
+
+    with Session(core.database) as s:
+        imgs = list(s.scalars(select(ImageAsset).filter_by(analysis_id=sample_id)))
+        assert len(imgs) == 2
+        keys = sorted(img.storage_key for img in imgs)
+
+    # Verify pending_cleanup rows are ALREADY durably committed BEFORE _process_pending_cleanup runs
+    # (simulating a hard process crash immediately after the deletion transaction commits).
+    crash_seen = {"queued_before_remove": False}
+    real_process = admin_api._process_pending_cleanup
+
+    def crash_after_commit(s_arg, actor_id, *, only_keys=None):
+        with Session(core.database) as check_s:
+            found = {
+                rec.data.get("storage_key")
+                for rec in check_s.scalars(select(Record).filter_by(kind="pending_cleanup"))
+            }
+            crash_seen["queued_before_remove"] = set(keys).issubset(found)
+        raise RuntimeError("simulated worker interruption")
+
+    login("maintainer")
+    monkeypatch.setattr(admin_api, "_process_pending_cleanup", crash_after_commit)
+    try:
+        client.request("DELETE", f"/api/privacy/{sample_id}", json={"confirm": sample_id, "count": 1})
+    except RuntimeError:
+        pass
+    assert crash_seen["queued_before_remove"] is True
+    assert client.get("/api/privacy").json()["pending"] == 2
+
+    # Restore cleanup processor and fire two concurrent retry calls against the same queued keys.
+    monkeypatch.setattr(admin_api, "_process_pending_cleanup", real_process)
+    real_remove = storage.remove
+    calls = []
+    calls_lock = threading.Lock()
+
+    def tracking_remove(k):
+        with calls_lock:
+            calls.append(k)
+        return real_remove(k)
+
+    monkeypatch.setattr(storage, "remove", tracking_remove)
+    results = []
+
+    def run_retry():
+        with Session(core.database) as worker_s:
+            with admin_api._CLEANUP_LOCK:
+                rem, skip = admin_api._process_pending_cleanup(worker_s, maker["id"])
+                worker_s.commit()
+            results.append((rem, skip))
+
+    t1 = threading.Thread(target=run_retry)
+    t2 = threading.Thread(target=run_retry)
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+    assert results == [(0, 0), (0, 0)]
+    # Serialized lock guarantees each storage pair is removed only once.
+    expected_calls = sorted([k for key in keys for k in (key, key + ".png")])
+    assert sorted(calls) == expected_calls
+    assert client.get("/api/privacy").json()["pending"] == 0
+    assert all(not (Path(storage.ROOT) / "objects" / (key + ".png")).exists() for key in keys)
+
+
+def test_cleanup_attempts_increment_and_unauthorized_attempts_rejected(client, login, monkeypatch):
+    login("maintainer")
+    bad_key = "a" * 24
+    with Session(core.database) as s:
+        s.add(
+            Record(
+                owner_id=client.get("/api/me").json()["id"],
+                kind="pending_cleanup",
+                unique_key="cleanup:" + bad_key,
+                data={"storage_key": bad_key, "attempts": 0},
+            )
+        )
+        s.commit()
+
+    monkeypatch.setattr(storage, "remove", lambda _k: (_ for _ in ()).throw(OSError("transient")))
+    assert client.post("/api/privacy/cleanup").status_code == 503
+    assert client.post("/api/privacy/cleanup").status_code == 503
+    with Session(core.database) as s:
+        rec = s.scalar(select(Record).filter_by(kind="pending_cleanup", unique_key="cleanup:" + bad_key))
+        assert rec is not None and rec.data["attempts"] == 2 and rec.data.get("last_attempt_at")
+
+    # Unauthorized roles must be blocked from cleanup retry and deletion.
+    for role in ("manufacturer", "inspector", "consumer"):
+        login(role)
+        assert client.post("/api/privacy/cleanup").status_code == 403
+        assert client.request("DELETE", "/api/privacy/any-id", json={"confirm": "any-id", "count": 1}).status_code == 403
+

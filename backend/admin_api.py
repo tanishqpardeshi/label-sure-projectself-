@@ -7,12 +7,13 @@ reusing existing SQLAlchemy models, Argon2 hashing, audit logging, and storage h
 from __future__ import annotations
 
 import re
+import threading
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictBool, StrictInt
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from . import core, storage
@@ -32,6 +33,10 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _RETENTION_KEY = "privacy:retention"
 _CLEANUP_PREFIX = "cleanup:"
 _STORAGE_KEY_RE = re.compile(r"^[a-f0-9]{24}$")
+# Process-local lock pairs with the PostgreSQL transaction-scoped advisory lock below
+# so concurrent cleanup/deletion calls serialize on both SQLite and multi-worker PostgreSQL.
+_CLEANUP_LOCK = threading.RLock()
+_CLEANUP_ADVISORY_KEY = 7326034
 RoleName = Literal["manufacturer", "inspector", "maintainer", "consumer"]
 
 
@@ -109,8 +114,86 @@ def _retention_days(s: Session) -> int | None:
     return days if isinstance(days, int) and not isinstance(days, bool) else None
 
 
-def _pending_cleanup_records(s: Session) -> list[Record]:
-    return list(s.scalars(select(Record).filter_by(kind="pending_cleanup")))
+def _acquire_cleanup_lock(s: Session) -> None:
+    bind = s.get_bind()
+    if bind.dialect.name == "postgresql":
+        s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _CLEANUP_ADVISORY_KEY})
+
+
+def _pending_cleanup_records(s: Session, *, for_update: bool = False) -> list[Record]:
+    q = select(Record).filter_by(kind="pending_cleanup").order_by(Record.id.asc())
+    if for_update:
+        q = q.with_for_update()
+    return list(s.scalars(q))
+
+
+def _is_storage_key_referenced(s: Session, key: str) -> bool:
+    if not key:
+        return False
+    row = s.scalar(
+        select(ImageAsset.id).where(ImageAsset.storage_key == key).limit(1).with_for_update()
+    )
+    return row is not None
+
+
+def _queue_pending_cleanup(s: Session, actor_id: str, keys: list[str]) -> None:
+    stamp = now()
+    for key in keys:
+        if not _STORAGE_KEY_RE.fullmatch(key):
+            continue
+        uk = _CLEANUP_PREFIX + key
+        existing = s.scalar(
+            select(Record).filter_by(unique_key=uk).with_for_update()
+        )
+        if not existing:
+            s.add(
+                Record(
+                    owner_id=actor_id,
+                    kind="pending_cleanup",
+                    unique_key=uk,
+                    data={"storage_key": key, "queued_at": stamp, "attempts": 0},
+                )
+            )
+
+
+def _process_pending_cleanup(
+    s: Session,
+    actor_id: str,
+    *,
+    only_keys: set[str] | None = None,
+) -> tuple[int, int]:
+    """Delete unreferenced pending keys and drop stale entries whose keys were reused.
+
+    Must be called while holding _CLEANUP_LOCK. Returns (remaining_failed, skipped_referenced).
+    """
+    _acquire_cleanup_lock(s)
+    pending = _pending_cleanup_records(s, for_update=True)
+    remaining = 0
+    skipped = 0
+    stamp = now()
+    for rec in pending:
+        key = str(rec.data.get("storage_key") or "")
+        if only_keys is not None and key not in only_keys:
+            continue
+        if not _STORAGE_KEY_RE.fullmatch(key):
+            attempts = int(rec.data.get("attempts") or 0) + 1
+            rec.data = {**rec.data, "attempts": attempts, "last_attempt_at": stamp}
+            remaining += 1
+            continue
+        # Always re-check live ImageAsset references immediately before removing bytes
+        # so reused or concurrently attached assets are never deleted.
+        if _is_storage_key_referenced(s, key):
+            s.delete(rec)
+            core.audit(s, actor_id, "privacy.cleanup.skipped_referenced", key)
+            skipped += 1
+            continue
+        if _remove_storage_pair(key):
+            s.delete(rec)
+        else:
+            attempts = int(rec.data.get("attempts") or 0) + 1
+            rec.data = {**rec.data, "attempts": attempts, "last_attempt_at": stamp}
+            remaining += 1
+    return remaining, skipped
 
 
 def _remove_storage_pair(key: str) -> bool:
@@ -309,17 +392,11 @@ def set_retention(body: RetentionBody, s: DB, actor: AdminUser):
 
 @router.post("/privacy/cleanup")
 def retry_cleanup(s: DB, actor: AdminUser):
-    """Retry any pending unconfirmed object deletions; never report confirmed on failure."""
-    pending = _pending_cleanup_records(s)
-    remaining = 0
-    for rec in pending:
-        key = str(rec.data.get("storage_key") or "")
-        if _remove_storage_pair(key):
-            s.delete(rec)
-        else:
-            remaining += 1
-    core.audit(s, actor.id, "privacy.cleanup.retry", str(remaining))
-    s.commit()
+    """Retry pending unconfirmed object deletions with live reference re-checks."""
+    with _CLEANUP_LOCK:
+        remaining, _skipped = _process_pending_cleanup(s, actor.id)
+        core.audit(s, actor.id, "privacy.cleanup.retry", str(remaining))
+        s.commit()
     if remaining:
         raise HTTPException(
             503, f"{remaining} object deletion(s) could not be confirmed. Retry cleanup."
@@ -334,62 +411,76 @@ def delete_privacy_record(
     s: DB,
     actor: AdminUser,
 ):
-    """Delete a root analysis family, preserving audit events and shared object bytes."""
-    root = s.get(Analysis, analysis_id)
-    if not root or root.kind == "revision":
-        raise HTTPException(404, "Not found.")
-    ids = _family(s, root.id)
-    statuses = set(
-        s.scalars(select(Analysis.status).where(Analysis.id.in_(ids))).all()
-    )
-    if (
-        body.confirm != root.id
-        or body.count != len(ids)
-        or bool(statuses & {"processing", "queued"})
-    ):
-        raise HTTPException(
-            409,
-            "Check the record and revision count. Running scans cannot be deleted.",
+    """Delete a root analysis family, queueing durable cleanup before removing object bytes."""
+    with _CLEANUP_LOCK:
+        _acquire_cleanup_lock(s)
+        root = s.scalar(
+            select(Analysis).where(Analysis.id == analysis_id).with_for_update()
         )
-    candidate_keys = set(
-        s.scalars(
-            select(ImageAsset.storage_key).where(ImageAsset.analysis_id.in_(ids))
+        if not root or root.kind == "revision":
+            raise HTTPException(404, "Not found.")
+        ids = _family(s, root.id)
+        locked_rows = s.scalars(
+            select(Analysis).where(Analysis.id.in_(ids)).with_for_update()
         ).all()
-    )
-    # Remove deleted analysis IDs from batch manifests before erasing rows.
-    for batch in s.scalars(select(Record).filter_by(kind="op_batch")):
-        rows = batch.data.get("rows", [])
-        remaining_rows = [row for row in rows if row.get("id") not in ids]
-        if len(remaining_rows) < len(rows):
-            batch.data = {**batch.data, "rows": remaining_rows}
-    for aid in sorted(ids):
-        core.audit(s, actor.id, "record.delete", aid)
-    # Delete child revisions before root so FK constraints stay clean across backends.
-    s.execute(
-        delete(Analysis).where(Analysis.id.in_(ids - {root.id}))
-    )
-    s.execute(delete(Analysis).where(Analysis.id == root.id))
-    s.flush()
-    still_referenced = set(s.scalars(select(ImageAsset.storage_key)).all())
-    unshared_keys = sorted(candidate_keys - still_referenced)
-    s.commit()
-
-    failed_keys = [key for key in unshared_keys if not _remove_storage_pair(key)]
-    if failed_keys:
-        for key in failed_keys:
-            uk = _CLEANUP_PREFIX + key
-            if not s.scalar(select(Record).filter_by(unique_key=uk)):
-                s.add(
-                    Record(
-                        owner_id=actor.id,
-                        kind="pending_cleanup",
-                        unique_key=uk,
-                        data={"storage_key": key},
-                    )
-                )
-        s.commit()
-        raise HTTPException(
-            503,
-            f"Records deleted, but {len(failed_keys)} object deletion(s) could not be confirmed. Retry cleanup.",
+        statuses = {row.status for row in locked_rows}
+        if (
+            body.confirm != root.id
+            or body.count != len(ids)
+            or bool(statuses & {"processing", "queued"})
+        ):
+            raise HTTPException(
+                409,
+                "Check the record and revision count. Running scans cannot be deleted.",
+            )
+        candidate_keys = set(
+            s.scalars(
+                select(ImageAsset.storage_key)
+                .where(ImageAsset.analysis_id.in_(ids))
+                .with_for_update()
+            ).all()
         )
-    return {"deleted": len(ids), "cleanup": "confirmed"}
+        # Remove deleted analysis IDs from batch manifests before erasing rows.
+        for batch in s.scalars(
+            select(Record).filter_by(kind="op_batch").with_for_update()
+        ):
+            rows = batch.data.get("rows", [])
+            remaining_rows = [row for row in rows if row.get("id") not in ids]
+            if len(remaining_rows) < len(rows):
+                batch.data = {**batch.data, "rows": remaining_rows}
+        for aid in sorted(ids):
+            core.audit(s, actor.id, "record.delete", aid)
+        # Delete child revisions before root so FK constraints stay clean across backends.
+        s.execute(delete(Analysis).where(Analysis.id.in_(ids - {root.id})))
+        s.execute(delete(Analysis).where(Analysis.id == root.id))
+        s.flush()
+        still_referenced = (
+            set(
+                s.scalars(
+                    select(ImageAsset.storage_key).where(
+                        ImageAsset.storage_key.in_(candidate_keys)
+                    )
+                ).all()
+            )
+            if candidate_keys
+            else set()
+        )
+        unshared_keys = sorted(candidate_keys - still_referenced)
+        # Persist pending_cleanup entries inside the SAME transaction as row deletion so
+        # an interruption after commit never orphans object keys silently.
+        _queue_pending_cleanup(s, actor.id, unshared_keys)
+        s.commit()
+
+        if not unshared_keys:
+            return {"deleted": len(ids), "cleanup": "confirmed"}
+
+        remaining, _skipped = _process_pending_cleanup(
+            s, actor.id, only_keys=set(unshared_keys)
+        )
+        s.commit()
+        if remaining:
+            raise HTTPException(
+                503,
+                f"Records deleted, but {remaining} object deletion(s) could not be confirmed. Retry cleanup.",
+            )
+        return {"deleted": len(ids), "cleanup": "confirmed"}
