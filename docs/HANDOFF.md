@@ -1,4 +1,13 @@
-**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `246` Python (pre-Phase 6 baseline) + `4` new dataset audit tests, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
+**Latest merged `main`: `2a8d0bb` (PR #5)** · **Active PR #6 branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `255` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
+
+## Phase 6.1 Dataset Cleaning, Separated Metrics & Collection Utility (Dec 26, 2026)
+
+- **Deterministic Cleaning (`PHASE_6_1_DATASET_CLEANING.md`)**: `benchmarks/dataset_cleaning.py` clustered `794` images (`4,760` annotations) into `618` groups (`source_files_modified=false`): **`637` train / `157` val**, cross-split overlaps `38→0` product groups, `22→0` EANs, `1→0` SHA-256, `50→0` `dHash ≤ 6` (`leak_free_after=true`; `1,117` ambiguous `7–10` pairs queued). Rights stay `UNRESOLVED_IMAGE_RIGHTS`.
+- **4-Layer Validator & Separated Metrics (`BENCHMARK_METHODOLOGY.md`)**: Shared `backend/dataset.py::validate_ground_truth_record` (aligned to `dev`/`calibration`/`test` `SPLITS`, protects frozen `test`). `benchmarks/metrology_metrics.py` separates detection (OBB IoU, `mAP50`/`mAP50-95`), raw OCR (`CER`/`WER`/exact/by-language), field extraction (`P`/`R`/`F1`/unit/`unverified_rate`), compliance (`NOT_EVALUATED` without reviewed outcomes), and isolated subprocess performance (`init_time_s`, median/p95, child `peak_rss_mb`).
+- **Maintainer Collection API (`DATA_COLLECTION_GUIDE.md`)**: Added `/api/dataset/*` (`backend/dataset_api.py`, mounted in `backend/main.py`; `401`/`403` maintainer-only; private files under `LABELSURE_DATA/datasets/collection/` mode `0700`).
+- **Verified**: `scripts/verify.sh` + `ruff` + `npm run check`: **`255/255`** Python (`2` httpx2 warnings), **`24/24`** Node, `3` browser suites PASS, `benchmark.py` **`30/30`** (`120/120` denials), `confidentiality.py` **`0` matches** (`250` tracked files). No YOLO training; `0/45` legal rules approved; `0/50` real photos.
+
+---
 
 ## Phase 6 Dataset Engineering & OCR Benchmark Preparation (Dec 26, 2026)
 

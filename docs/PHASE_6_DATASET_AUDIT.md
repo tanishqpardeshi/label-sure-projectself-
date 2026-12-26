@@ -78,7 +78,7 @@ The published `80/20` split (`seed=42`) is an **image-level random split**, **no
 - Exact SHA-256 cross-split duplicate (`4367bbb8f4ac`):
   - `train/25928_Flipkart_Input_8904054106645_840024fd_Ecom_2_jpg.rf.d488e47b17d3921b3705498084a7dd73.jpg`
   - `val/1184_Flipkart_Input_8904054106645_840024fd_Ecom_2_jpg.rf.fa557376aac12884aba31710d7202d6d.jpg`
-- **Rule**: Do **NOT** treat the published `val` split as an independent evaluation set. Rebuild splits grouped by product identity and `dHash ≤ 6` clusters via `backend/dataset.py::assign_product_splits` before any future YOLO training or benchmark claims.
+- **Rule**: Do **NOT** treat the published `val` split as an independent evaluation set. Rebuild splits grouped by product identity and `dHash ≤ 6` clusters via `backend/dataset.py::assign_product_splits` (completed in Phase 6.1 — see [PHASE_6_1_DATASET_CLEANING.md](PHASE_6_1_DATASET_CLEANING.md): `618` clusters, `637`/`157`, **`0`** product/EAN/SHA-256/`dHash ≤ 6` cross-split overlaps).
 
 ## 6. OCR Ground Truth & Benchmark Readiness
 
@@ -87,13 +87,13 @@ The published `80/20` split (`seed=42`) is an **image-level random split**, **no
   2. `ocr_transcripts` (human-verified verbatim text)
   3. `normalized_fields` (machine-comparable canonical values)
   4. `expected_compliance` (separate rule expectations; legal approvals tracked in `LEGAL_REVIEW.csv`)
-- **Real-world collection template**: [`datasets/manifests/real_collection_template.json`](../datasets/manifests/real_collection_template.json) (`0/50` real products collected; `meets_initial_target: false`; zero fabricated data).
-- **Extended paired benchmark harness**: [`benchmarks/metrology.py`](../benchmarks/metrology.py) now computes `precision`, `recall`, `f1`, `exact_match`, `cer`, `wer`, `false_pass_rate`, `false_fail_rate`, `unverified_rate`, `wall_s`, `process_cpu_s`, and `peak_rss_mb` for `tesseract`, `paddle`, `hybrid`, and optional `yolo_adapter` on identical authorized validation inputs (`tests/test_dataset_audit.py`).
+- **Real-world collection template & maintainer API**: [`datasets/manifests/real_collection_template.json`](../datasets/manifests/real_collection_template.json) and `/api/dataset/*` ([`DATA_COLLECTION_GUIDE.md`](DATA_COLLECTION_GUIDE.md)); `0/50` real products collected (`meets_initial_target: false`; zero fabricated data).
+- **Separated benchmark methodology & isolated runner**: [`benchmarks/metrology_metrics.py`](../benchmarks/metrology_metrics.py) and [`BENCHMARK_METHODOLOGY.md`](BENCHMARK_METHODOLOGY.md) separate detection, raw OCR, field extraction, compliance (`NOT_EVALUATED` without reviewed outcomes), and isolated subprocess performance metrics.
 - **Literal `₹` unit sale price investigation**: Confirmed in Phase 5.6 that Tesseract misreads `₹` as `=`/`रे` on `Unit price: ₹ 0.50/g` (`value=''`, safely `Unverified`) because pixel NCC rupee verification in `backend/vision.py` is currently scoped to `mrp` only. Production OCR default (`tesseract` `eng+hin`) remains unchanged pending real-photo paired comparison.
 
 ## 7. Non-Goals & Remaining Blockers
 
-- **YOLO training NOT performed** (per Phase 6 scope).
+- **YOLO training NOT performed** (per Phase 6 / 6.1 scope).
 - **Legal rules remain inactive** (`0/45` approved in `docs/LEGAL_REVIEW.csv`).
 - **Real commercial photo target remains `0/50` products** (`~150` panels); confidence calibration remains unverified on real photos.
 - **Image rights** on `arnavgrao/LegalMetrologyDataset` remain `UNRESOLVED_IMAGE_RIGHTS`.
