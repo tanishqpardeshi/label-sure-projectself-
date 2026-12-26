@@ -260,17 +260,22 @@ _COMPLIANCE_STATUSES = {"PASS", "FAIL", "WARNING", "UNVERIFIED", "NOT_APPLICABLE
 def validate_ground_truth_record(
     record: dict,
     *,
-    expected_split: str | None = "val",
+    expected_split: str | None = "calibration",
     allow_frozen_test: bool = False,
     require_human_verified: bool = True,
 ) -> list[str]:
     """Validate a single record against the four-layer OCR and compliance schema."""
     errors: list[str] = []
+    if not isinstance(record, dict):
+        return ["record must be an object"]
     for key in _REQUIRED_GT_KEYS:
         if key not in record:
             errors.append(f"missing required key '{key}'")
     if errors:
         return errors
+    for key in ("record_id", "product_id", "image_path"):
+        if not isinstance(record[key], str) or not record[key].strip():
+            errors.append(f"{key} must be a nonempty string")
     if record.get("side") not in PANELS:
         errors.append(f"invalid side '{record.get('side')}'")
     if record.get("category") not in CATEGORIES:
@@ -282,11 +287,21 @@ def validate_ground_truth_record(
     if not isinstance(rights, dict) or rights.get("authorized") is not True:
         errors.append("image_rights.authorized must be true")
 
+    if isinstance(rights, dict) and rights.get("provenance_status") == "UNRESOLVED_IMAGE_RIGHTS":
+        errors.append("Image provenance unresolved")
+
     split_lock = record.get("split_lock")
     if not isinstance(split_lock, dict):
         errors.append("split_lock must be an object")
     else:
         sp = split_lock.get("split")
+        group = split_lock.get("group_key")
+        if not isinstance(group, str) or not group.strip():
+            errors.append("Missing split group")
+        if type(split_lock.get("frozen")) is not bool:
+            errors.append("Invalid frozen flag")
+        if require_human_verified and sp == "test" and not split_lock.get("frozen"):
+            errors.append("Test data must be frozen before evaluation")
         if sp not in SPLITS:
             errors.append(f"invalid split_lock.split '{sp}'")
         if sp == "test" and split_lock.get("frozen") is True and not allow_frozen_test:
@@ -308,6 +323,8 @@ def validate_ground_truth_record(
                 errors.append(f"detection_boxes[{idx}] invalid geometry: {exc}")
 
     transcripts = record.get("ocr_transcripts")
+    if require_human_verified and not transcripts:
+        errors.append("No human-verified transcripts")
     if not isinstance(transcripts, list):
         errors.append("ocr_transcripts must be a list")
     else:
@@ -322,6 +339,8 @@ def validate_ground_truth_record(
                 errors.append(f"ocr_transcripts[{idx}] is not human-verified")
 
     norm = record.get("normalized_fields")
+    if require_human_verified and not norm:
+        errors.append("Missing normalized fields")
     if not isinstance(norm, dict):
         errors.append("normalized_fields must be an object")
     else:

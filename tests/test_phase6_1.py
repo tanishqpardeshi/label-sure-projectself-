@@ -284,6 +284,10 @@ def test_dataset_collection_api_rbac_upload_annotation_export_import_and_frozen_
     # Import frozen test record, then verify mutation & overwrite are blocked (409)
     frozen_rec = _valid_gt_record(split="test", frozen=True)
     frozen_rec["record_id"] = "f" * 24
+    assert client.post("/api/dataset/import", json={"entries": [frozen_rec]}).status_code == 409
+    frozen_rec["product_id"] = "REAL-9876"
+    frozen_rec["split_lock"]["group_key"] = "barcode:other"
+    frozen_rec["image_path"] = "collection/images/other.png"
     imp = client.post("/api/dataset/import", json={"entries": [frozen_rec]})
     assert imp.status_code == 200
     assert client.put(f"/api/dataset/records/{'f' * 24}/annotation", json={"authorized": False}).status_code == 409
@@ -291,3 +295,33 @@ def test_dataset_collection_api_rbac_upload_annotation_export_import_and_frozen_
 
     # Reject malformed import record (422)
     assert client.post("/api/dataset/import", json={"entries": [{"bad": True}]}).status_code == 422
+
+
+def test_duplicate_panel_and_barcode_cannot_cross_splits(client, login):
+    login("maintainer")
+    body = {"name": "Fixture", "category": "snacks", "authorized": True, "barcode": "998877"}
+    first = client.post("/api/dataset/products", json={**body, "split": "test", "frozen": True})
+    assert first.status_code == 201
+    assert client.post("/api/dataset/products", json={**body, "split": "dev"}).status_code == 409
+    second = client.post("/api/dataset/products", json={**body, "barcode": "123999"})
+    assert second.status_code == 201
+    raw = _png_bytes("blue")
+    for product, status in ((first, 201), (second, 409)):
+        path = f"/api/dataset/products/{product.json()['product_id']}/images"
+        assert client.post(path, files={"file": ("x.png", raw, "image/png")}).status_code == status
+    records = client.get("/api/dataset/export").json()["entries"]
+    assert any(r["product_id"] == first.json()["product_id"] and r["split_lock"]["frozen"] for r in records)
+    assert not any(r["product_id"] == second.json()["product_id"] for r in records)
+
+
+def test_empty_or_unresolved_benchmark_records_are_rejected():
+    from backend.dataset import validate_ground_truth_record
+
+    assert not validate_ground_truth_record(_valid_gt_record())
+    for field in ("ocr_transcripts", "normalized_fields"):
+        record = _valid_gt_record()
+        record[field].clear()
+        assert validate_ground_truth_record(record)
+    record = _valid_gt_record()
+    record["image_rights"]["provenance_status"] = "UNRESOLVED_IMAGE_RIGHTS"
+    assert validate_ground_truth_record(record)

@@ -1,3 +1,11 @@
+## 26 Dec 2026 · Phase 6.1 collection review
+
+PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
+
+Local validator smoke test passed. Check the latest [PR checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/6/checks) for full results. No training, release or approvals. Still 0/50 independent products and 0/45 approvals. The 1,117 ambiguous similarity pairs and image permissions remain open.
+
+**Next prompt** — verify PR #6 checks and run a private collection pilot with five authorized products, three panels each. Assign groups before collection. Annotate test panels before freezing through manifest import. Verify exported files against local images and test split isolation. Keep final test images out of tuning. Record actual consent, counts and errors privately. Publish only aggregate results and commit IDs. Keep all legal drafts inactive.
+
 **Latest merged `main`: `2a8d0bb` (PR #5)** · **Active PR #6 branch: `feature/phase-6-dataset-engineering`** · [Progress and next prompt](INSPECTION_TRACKER.md#checkpoint-log) · `255` Python, `24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches.
 
 ## Phase 6.1 Dataset Cleaning, Separated Metrics & Collection Utility (Dec 26, 2026)

@@ -12,7 +12,9 @@ import json
 import os
 import re
 from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
+from threading import RLock
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -69,6 +71,38 @@ def _save_state(state: dict) -> None:
     tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
+
+
+_writer = RLock()
+
+
+def _serialized(fn):
+    """Serialize local read-modify-write operations, including across POSIX workers."""
+    @wraps(fn)
+    def call(*args, **kwargs):
+        with _writer, (_collection_root() / ".writer.lock").open("a") as lock:
+            if os.name == "posix":
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            return fn(*args, **kwargs)
+    return call
+
+
+def _check_split(state, item):
+    lock = item["split_lock"]
+    for existing in (*state["products"].values(), *state["records"].values()):
+        other = existing["split_lock"]
+        same_product = item["product_id"] == existing["product_id"]
+        same_group = lock["group_key"].strip().casefold() == other["group_key"].strip().casefold()
+        if (same_product or same_group) and lock["split"] != other["split"]:
+            raise HTTPException(409, "Product or barcode already belongs to another split.")
+        if same_product and not same_group:
+            raise HTTPException(409, "Product grouping cannot be changed during import.")
+        if existing.get("record_id") and item.get("record_id") != existing["record_id"]:
+            same_hash = item.get("sha256") and item["sha256"] == existing.get("sha256")
+            if same_hash or item.get("image_path") == existing["image_path"]:
+                raise HTTPException(409, "Image already registered.")
 
 
 def _completeness(rec: dict) -> dict:
@@ -144,10 +178,16 @@ def dashboard(_actor: AdminUser):
         if _completeness(rec)["complete"]:
             complete_count += 1
 
-    real_products = {
-        r["product_id"] for r in records if r.get("source_type") == "real"
-    }
-    real_images = sum(1 for r in records if r.get("source_type") == "real")
+    eligible = [
+        r for r in records if r.get("source_type") == "real"
+        and r.get("image_rights", {}).get("authorized") is True
+        and r["image_rights"].get("provenance_status") in ("TEAM_CAPTURED_AUTHORIZED", "LICENSED_THIRD_PARTY")
+        and _completeness(r)["complete"]
+        and _RECORD_ID_RE.fullmatch(r["record_id"])
+        and any((_collection_root() / "images" / (r["record_id"] + ext)).is_file() for ext in (".jpg", ".png"))
+    ]
+    real_products = {r["split_lock"]["group_key"].strip().casefold() for r in eligible}
+    real_images = len(eligible)
     return {
         "target_products": TARGET_PRODUCTS,
         "target_images": TARGET_IMAGES,
@@ -168,12 +208,16 @@ def dashboard(_actor: AdminUser):
 
 
 @router.post("/products", status_code=201)
+@_serialized
 def create_product(body: CreateProductBody, _actor: AdminUser):
     """Register a product group with a generated REAL-XXXX identifier."""
     if body.category not in CATEGORIES:
         raise HTTPException(422, f"Category must be one of: {', '.join(CATEGORIES)}.")
     state = _load_state()
     seq = int(state.get("next_product_seq") or 1)
+    used = {r["product_id"] for r in state["records"].values()}
+    while f"REAL-{seq:04d}" in used or f"REAL-{seq:04d}" in state["products"]:
+        seq += 1
     pid = f"REAL-{seq:04d}"
     state["next_product_seq"] = seq + 1
     product = {
@@ -193,12 +237,14 @@ def create_product(body: CreateProductBody, _actor: AdminUser):
         },
         "created_at": datetime.now(UTC).isoformat(),
     }
+    _check_split(state, product)
     state["products"][pid] = product
     _save_state(state)
     return product
 
 
 @router.post("/products/{product_id}/images", status_code=201)
+@_serialized
 def upload_panel(
     product_id: str,
     _actor: AdminUser,
@@ -236,11 +282,12 @@ def upload_panel(
     fp = image_fingerprint(raw)
     ext = "png" if is_png else "jpg"
     record_id = fp["sha256"][:24]
+    if record_id in state["records"]:
+        raise HTTPException(409, "Duplicate panel. Edit the existing annotation instead.")
     img_dir = _collection_root() / "images"
-    rel_path = f"collection/{record_id}.{ext}"
+    rel_path = f"collection/images/{record_id}.{ext}"
     out_file = img_dir / f"{record_id}.{ext}"
-    out_file.write_bytes(raw)
-    os.chmod(out_file, 0o600)
+
 
     issues = set(quality.get("issues") or [])
     conditions: list[str] = []
@@ -303,6 +350,12 @@ def upload_panel(
         "normalized_fields": normalized_fields,
         "expected_compliance": {"rule_pack_status": "DRAFT_SANDBOX_ONLY", "expectations": []},
     }
+    _check_split(state, record)
+    if out_file.exists():
+        raise HTTPException(409, "Existing panel file needs reconciliation.")
+    with out_file.open("xb") as target:
+        os.chmod(out_file, 0o600)
+        target.write(raw)
     state["records"][record_id] = record
     _save_state(state)
     return {
@@ -318,6 +371,7 @@ def upload_panel(
 
 
 @router.put("/records/{record_id}/annotation")
+@_serialized
 def update_annotation(record_id: str, body: AnnotationUpdateBody, _actor: AdminUser):
     """Save manual transcript corrections and verification status (blocks frozen test mutation)."""
     if not _RECORD_ID_RE.fullmatch(record_id):
@@ -363,6 +417,7 @@ def export_manifest(_actor: AdminUser):
 
 
 @router.post("/import")
+@_serialized
 def import_manifest(body: ImportManifestBody, _actor: AdminUser):
     """Validate and import four-layer annotation records without overwriting frozen test entries."""
     from .dataset import validate_ground_truth_record
@@ -386,6 +441,9 @@ def import_manifest(body: ImportManifestBody, _actor: AdminUser):
             and existing.get("split_lock", {}).get("frozen") is True
         ):
             raise HTTPException(409, f"Cannot overwrite frozen test record '{rid}'.")
+        if existing and any(entry.get(k) != existing.get(k) for k in ("product_id", "image_path", "sha256")):
+            raise HTTPException(409, "Cannot replace an existing panel identity.")
+        _check_split(state, entry)
         state["records"][rid] = entry
         imported += 1
     _save_state(state)
