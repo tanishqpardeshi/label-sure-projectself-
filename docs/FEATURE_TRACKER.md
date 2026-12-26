@@ -1,3 +1,26 @@
+## Phase 6.4 · Paired development benchmark · 26 Dec 2026
+
+| Checkpoint | Evidence | Pending |
+| --- | --- | --- |
+| 22edf7a | 275 Python and 24 Node tests passed | Independent review of private images |
+| [PR #8](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) paired scoring | 7 synthetic tests passed locally | CI and real paired evaluation |
+
+Next prompt — reconcile the private manifest and review export. Save the dashboard export privately as .local/reviews.json. Run `python -m benchmarks.engine_disagreement --limit 418` with both engines available, then `python -m benchmarks.metrology_metrics .local/reviews.json .local/open_datasets/_engine_disagreement_dev.json`. Record paired counts, exclusions and per-field results. Keep images and exports private. Stop at NOT_EVALUATED if no verified matches exist.
+
+Only human-corrected DETECTED development fields for MRP, net quantity and FSSAI digits count. This selected sample cannot measure population accuracy, missing declarations or licence validity. Frozen tests, training, production defaults and legal approvals remain untouched. The separate licence parser comparison remains pending.
+
+## Phase 6.4 · OCR review experiment · 26 Dec 2026
+
+After b439739 (271 Python, 24 Node passed), four local synthetic checks passed with python -m unittest discover -s tests -p test_licence_review.py. [FSSAI research](FSSAI_VERIFICATION_RESEARCH.md) documents the experimental parser and R-12 registry evidence. No live lookup or default OCR change. Check [PR #8 CI](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) for the latest run.
+
+Next prompt — reconcile private cache and manifest, human-review eligible development panels, then compare default and experimental licence extraction on those identical panels. Keep frozen test records excluded. No real accuracy claim, training or activation.
+
+## Phase 6.4 review safeguards · 26 Dec 2026
+
+Follow-up on PR #8 after 34853ff. DatasetReview now records corrected values separately from OCR. The API checks source availability, evidence and prior review timestamps, saves earlier revisions locally and validates retained states on partial edits. Run tests/test_phase6_3.py and check [PR verification](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) before integration.
+
+Next prompt — preserve local edits, fetch the reviewed PR tip and reconcile the private cache with the manifest. Count usable panels by split, skip frozen data, and pre-annotate only eligible missing development records. Check the dashboard against actual images. Map corrected_values to reviewed normalized fields before benchmarking. Do not auto-verify or change production defaults. Last reported 418 usable, 132 pre-annotated, 0 human-verified, 0/45 approved. Local counts unverified here.
+
 ## 26 Dec 2026 · Phase 6.1 collection review
 
 PR #6 at ac97a3d passed run 51941895288. Follow-up changes reject repeat uploads before writing bytes, conflicting product or barcode splits and empty or unresolved evaluation records. Dashboard targets now count authorized, annotated, locally present panels and distinct group keys. Use a single worker on non-POSIX hosts. New panel paths are relative to the datasets directory. Preserve existing exports and verify older paths manually.
@@ -92,3 +115,5 @@ Verified OCR attempt limits, batch membership, analytics filters and suppression
 26 Dec · **Phase 6.1** on `feature/phase-6-dataset-engineering` (PR #6): Deterministic cleaning (`benchmarks/dataset_cleaning.py` → `618` clusters, `637`/`157`, `0` cross-split overlaps), shared 4-layer validator (`backend/dataset.py`), separated metrics + isolated subprocess runner (`benchmarks/metrology_metrics.py`), maintainer-only `/api/dataset/*` (`backend/dataset_api.py`), `255/255` Python, `24/24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [PHASE_6_1_DATASET_CLEANING.md](PHASE_6_1_DATASET_CLEANING.md).
 
 26 Dec · **Phase 6.2** on `feature/phase-6-2-open-dataset-acquisition` (from merged `main` @ `9f4decf`, PR #6 merged): Audited 8 open sources (`OPEN_DATASET_REGISTRY.md`, `DATASET_LICENSE_MATRIX.md`, `DATASET_ATTRIBUTION.md`), built [`benchmarks/open_acquisition.py`](../benchmarks/open_acquisition.py) (`9/9` unit tests), ran 50-product PackSense India → OFF AWS S3 pilot (`49/50` products, `149` images, `132` usable, `0` failures, `132/132` `PENDING_HUMAN_VERIFICATION`, `dev=63/20`, `calibration=25/10`, `test=44/19` frozen, `0` cross-split leaks), generated 17-field coverage (`FIELD_COVERAGE_REPORT.md`). Verified: `266/266` Python, `24/24` Node, `30/30` concurrent, `120/120` denials. No YOLO training; `0/45` legal approvals.
+
+26 Dec · **Phase 6.3** on `feature/phase-6-3-evidence-quality-ocr` (PR #7 `57c4d09` merged at `c69ef28`): 4-state `origin_context` + 8-state evidence vocabulary, maintainer-only visual annotation UI (`DatasetReview.tsx` + `/api/dataset/records`, `/image`, `/review/{id}`, `/review/export`), expansion wave 1 (`148/150` products, `468` images, `418` usable), `dev` OCR profiling (`--psm 3` `8/8`, `eng`-only `2.12–2.77s`), isolated `tesseract` vs `paddle` (`4/8` disagreements), synthetic v3 generator (`20` SKUs), opt-in OCR flags (`backend/vision.py`), `270/270` Python, `24/24` Node, `30/30` concurrent, `120/120` denials, `0` confidentiality matches. See [PHASE_6_3_REPORT.md](PHASE_6_3_REPORT.md).
