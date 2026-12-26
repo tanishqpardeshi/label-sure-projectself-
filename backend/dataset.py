@@ -205,3 +205,145 @@ def summarize_dataset(entries: list[dict]) -> dict:
             Counter(lang for e in entries for lang in e.get("languages", []))
         ),
     }
+
+
+def validate_box_quad(box: dict) -> list[tuple[float, float]]:
+    """Validate and return four CCW normalized corners for xywh_norm_4 or obb_norm_8."""
+    import math
+
+    fmt = box.get("format")
+    coords = box.get("coords")
+    if fmt == "xywh_norm_4":
+        if not isinstance(coords, list) or len(coords) != 4:
+            raise ValueError("xywh_norm_4 expects 4 numbers")
+        x, y, w, h = (float(v) for v in coords)
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 and w > 0 and h > 0 and x + w <= 1.001 and y + h <= 1.001):
+            raise ValueError("xywh_norm_4 out of bounds")
+        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    if fmt == "obb_norm_8":
+        if not isinstance(coords, list) or len(coords) != 8:
+            raise ValueError("obb_norm_8 expects 8 numbers")
+        vals = [float(v) for v in coords]
+        if not all(0.0 <= v <= 1.0 and math.isfinite(v) for v in vals):
+            raise ValueError("obb_norm_8 out of bounds")
+        pts = [(vals[i], vals[i + 1]) for i in range(0, 8, 2)]
+        turns = []
+        for i in range(4):
+            ax, ay = pts[i]
+            bx, by = pts[(i + 1) % 4]
+            cx, cy = pts[(i + 2) % 4]
+            turns.append((bx - ax) * (cy - by) - (by - ay) * (cx - bx))
+        if not (min(turns) > 0 or max(turns) < 0):
+            raise ValueError("Degenerate or self-intersecting OBB polygon")
+        return pts if turns[0] > 0 else [pts[0], *pts[:0:-1]]
+    raise ValueError(f"Unsupported box format: {fmt!r}")
+
+
+_REQUIRED_GT_KEYS = (
+    "record_id",
+    "product_id",
+    "image_path",
+    "side",
+    "category",
+    "languages",
+    "source_type",
+    "image_rights",
+    "split_lock",
+    "detection_boxes",
+    "ocr_transcripts",
+    "normalized_fields",
+    "expected_compliance",
+)
+_COMPLIANCE_STATUSES = {"PASS", "FAIL", "WARNING", "UNVERIFIED", "NOT_APPLICABLE", "EXEMPT"}
+
+
+def validate_ground_truth_record(
+    record: dict,
+    *,
+    expected_split: str | None = "val",
+    allow_frozen_test: bool = False,
+    require_human_verified: bool = True,
+) -> list[str]:
+    """Validate a single record against the four-layer OCR and compliance schema."""
+    errors: list[str] = []
+    for key in _REQUIRED_GT_KEYS:
+        if key not in record:
+            errors.append(f"missing required key '{key}'")
+    if errors:
+        return errors
+    if record.get("side") not in PANELS:
+        errors.append(f"invalid side '{record.get('side')}'")
+    if record.get("category") not in CATEGORIES:
+        errors.append(f"invalid category '{record.get('category')}'")
+    if not isinstance(record.get("languages"), list) or not record["languages"]:
+        errors.append("languages must be a non-empty list")
+
+    rights = record.get("image_rights")
+    if not isinstance(rights, dict) or rights.get("authorized") is not True:
+        errors.append("image_rights.authorized must be true")
+
+    split_lock = record.get("split_lock")
+    if not isinstance(split_lock, dict):
+        errors.append("split_lock must be an object")
+    else:
+        sp = split_lock.get("split")
+        if sp not in SPLITS:
+            errors.append(f"invalid split_lock.split '{sp}'")
+        if sp == "test" and split_lock.get("frozen") is True and not allow_frozen_test:
+            errors.append("frozen test split is locked and cannot be accessed during tuning/validation")
+        if expected_split is not None and sp != expected_split:
+            errors.append(f"split '{sp}' does not match expected split '{expected_split}'")
+
+    boxes = record.get("detection_boxes")
+    if not isinstance(boxes, list):
+        errors.append("detection_boxes must be a list")
+    else:
+        for idx, box in enumerate(boxes):
+            if not isinstance(box, dict) or box.get("format") not in ("obb_norm_8", "xywh_norm_4") or not box.get("class_name"):
+                errors.append(f"detection_boxes[{idx}] malformed")
+                continue
+            try:
+                validate_box_quad(box)
+            except Exception as exc:
+                errors.append(f"detection_boxes[{idx}] invalid geometry: {exc}")
+
+    transcripts = record.get("ocr_transcripts")
+    if not isinstance(transcripts, list):
+        errors.append("ocr_transcripts must be a list")
+    else:
+        for idx, tr in enumerate(transcripts):
+            if not isinstance(tr, dict):
+                errors.append(f"ocr_transcripts[{idx}] malformed")
+                continue
+            for req in ("field_key", "raw_text", "script", "verified_by_human", "legible"):
+                if req not in tr:
+                    errors.append(f"ocr_transcripts[{idx}] missing '{req}'")
+            if require_human_verified and tr.get("verified_by_human") is not True:
+                errors.append(f"ocr_transcripts[{idx}] is not human-verified")
+
+    norm = record.get("normalized_fields")
+    if not isinstance(norm, dict):
+        errors.append("normalized_fields must be an object")
+    else:
+        for k, v in norm.items():
+            if not isinstance(v, dict) or not {"value", "unit", "present"}.issubset(v.keys()):
+                errors.append(f"normalized_fields['{k}'] malformed")
+
+    comp = record.get("expected_compliance")
+    if not isinstance(comp, dict) or comp.get("rule_pack_status") not in (
+        "SYNTHETIC_DEMO",
+        "DRAFT_SANDBOX_ONLY",
+        "APPROVED_ACTIVE",
+    ):
+        errors.append("expected_compliance malformed")
+    elif not isinstance(comp.get("expectations"), list):
+        errors.append("expected_compliance.expectations must be a list")
+    else:
+        for idx, exp in enumerate(comp["expectations"]):
+            if (
+                not isinstance(exp, dict)
+                or not exp.get("rule_id")
+                or exp.get("expected_status") not in _COMPLIANCE_STATUSES
+            ):
+                errors.append(f"expected_compliance.expectations[{idx}] malformed")
+    return errors

@@ -3,7 +3,6 @@ import io
 import json
 import math
 import re
-import resource
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -12,11 +11,6 @@ from time import perf_counter, process_time
 
 from PIL import Image
 
-from backend.calibration import (
-    character_error_rate,
-    evaluate_predictions,
-    word_error_rate,
-)
 from backend.dataset import check_leakage
 from backend.vision_multi import hamming_distance, image_fingerprint
 
@@ -340,63 +334,120 @@ def yolo_adapter(model):
     return run
 
 
-def compare(samples, engines):
-    """Run callable adapters on identical authorized validation inputs."""
+def compare(samples, engines, *, confidence_threshold: float = 0.85):
+    """Run callable adapters on identical authorized validation inputs with separated metric groups.
+
+    Never synthesizes compliance PASS/FAIL/false_fail scores from OCR text matching:
+    compliance metrics remain NOT_EVALUATED unless reviewed expected/predicted outcomes exist.
+    """
+    from benchmarks.metrology_metrics import (
+        _peak_rss_mb_self,
+        evaluate_compliance_metrics,
+        evaluate_field_metrics,
+        evaluate_ocr_metrics,
+        summarize_performance,
+    )
+
     if not samples or any(s.get("split") != "val" or s.get("authorized") is not True
                           or s.get("verified") is not True or not s.get("truth") for s in samples):
         raise ValueError("Need authorized, transcribed validation samples")
     reports = {}
     for name, engine in engines.items():
-        rows = {}
-        cer_vals: dict[str, list[float]] = defaultdict(list)
-        wer_vals: dict[str, list[float]] = defaultdict(list)
-        wall = cpu = 0.
+        field_rows: dict[str, list[dict]] = defaultdict(list)
+        ocr_rows: list[dict] = []
+        compliance_rows: list[dict] = []
+        latencies_s: list[float] = []
+        cpu_total = 0.0
         for sample in samples:
             with Image.open(sample["path"]) as image:
-                start, clock = perf_counter(), process_time()
-                fields = engine(image.convert("RGB"))
-                wall += perf_counter() - start
-                cpu += process_time() - clock
+                rgb = image.convert("RGB")
+            start, clock = perf_counter(), process_time()
+            fields = engine(rgb)
+            latencies_s.append(perf_counter() - start)
+            cpu_total += process_time() - clock
+
+            truth_units = sample.get("truth_units") or {}
+            raw_transcripts = sample.get("ocr_transcripts") or {}
+            lang = sample.get("language") or "eng"
             for key, expected in sample["truth"].items():
                 field = fields.get(key) or {}
                 value = str(field.get("value") or "")
-                unknown = not value or bool(field.get("issue")) or (field.get("confidence") or 0) < .85
-                pred_eval = "" if unknown else value
-                status = "UNVERIFIED" if unknown else "PASS"
-                outcome_correct = None if unknown else (pred_eval == expected)
-                rows.setdefault(key, []).append(dict(
-                    expected_value=expected,
-                    predicted_value=pred_eval,
-                    status=status,
-                    outcome_correct=outcome_correct,
-                ))
-                cer_vals[key].append(character_error_rate(expected, value))
-                wer_vals[key].append(word_error_rate(expected, value))
+                raw_pred = str(field.get("raw") if field.get("raw") is not None else value)
+                unit = str(field.get("unit") or "")
+                conf = field.get("confidence")
+                issue = bool(field.get("issue"))
+                field_rows[key].append(
+                    {
+                        "expected_value": expected,
+                        "expected_unit": str(truth_units.get(key) or ""),
+                        "predicted_value": value,
+                        "predicted_unit": unit,
+                        "confidence": conf,
+                        "issue": issue,
+                    }
+                )
+                ocr_rows.append(
+                    {
+                        "expected_text": str(raw_transcripts.get(key, expected)),
+                        "predicted_text": raw_pred,
+                        "language": lang,
+                    }
+                )
+            for comp_item in sample.get("compliance_truth") or []:
+                pred_comp = (fields.get("_compliance") or {}).get(comp_item["rule_id"])
+                if pred_comp:
+                    compliance_rows.append(
+                        {
+                            "expected_status": comp_item["expected_status"],
+                            "predicted_status": pred_comp,
+                        }
+                    )
+
         scores = {}
-        for key, records in rows.items():
-            metrics = evaluate_predictions(records)
+        for key, records in field_rows.items():
+            fm = evaluate_field_metrics(records, confidence_threshold=confidence_threshold)
+            om = evaluate_ocr_metrics(
+                [
+                    {
+                        "expected_text": str(r["expected_value"]),
+                        "predicted_text": str(r["predicted_value"]),
+                        "language": "all",
+                    }
+                    for r in records
+                ]
+            )
             scores[key] = {
-                **{k: metrics[k] for k in (
-                    "n_samples",
-                    "precision",
-                    "recall",
-                    "f1",
-                    "exact_match",
-                    "false_pass_rate",
-                    "false_fail_rate",
-                    "unverified_rate",
-                )},
-                "cer": round(sum(cer_vals[key]) / len(cer_vals[key]), 4),
-                "wer": round(sum(wer_vals[key]) / len(wer_vals[key]), 4),
+                "n_samples": fm["n_samples"],
+                "precision": fm["precision"],
+                "recall": fm["recall"],
+                "f1": fm["f1"],
+                "exact_match": fm["exact_normalized_match"],
+                "unit_accuracy": fm["unit_accuracy"],
+                "unverified_rate": fm["unverified_rate"],
+                "cer": om["cer"],
+                "wer": om["wer"],
+                # Compliance error rates are strictly NOT_EVALUATED per field without reviewed outcomes.
+                "false_pass_rate": None,
+                "false_fail_rate": None,
             }
-        # ru_maxrss is KiB on Linux.
-        peak_rss_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 2)
-        reports[name] = dict(
-            wall_s=round(wall, 4),
-            process_cpu_s=round(cpu, 4),
-            peak_rss_mb=peak_rss_mb,
-            fields=scores,
+        perf = summarize_performance(
+            latencies_s,
+            init_time_s=0.0,
+            cpu_s=cpu_total,
+            peak_rss_mb=_peak_rss_mb_self(),
+            isolated=False,
         )
+        reports[name] = {
+            # Backward-compatible top-level summary fields
+            "wall_s": perf["wall_s"],
+            "process_cpu_s": perf["cpu_s"],
+            "peak_rss_mb": perf["peak_rss_mb"],
+            # Separated Phase 6.1 metric groups
+            "ocr": evaluate_ocr_metrics(ocr_rows),
+            "fields": scores,
+            "compliance": evaluate_compliance_metrics(compliance_rows),
+            "performance": perf,
+        }
     return reports
 
 

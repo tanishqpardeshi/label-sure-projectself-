@@ -81,7 +81,10 @@ def test_compare_includes_f1_cer_wer_error_rates_and_rss():
         assert scores["good"]["fields"]["mrp"]["cer"] == 0.0
         assert scores["good"]["fields"]["mrp"]["wer"] == 0.0
         assert scores["good"]["peak_rss_mb"] > 0
-        assert scores["bad"]["fields"]["mrp"]["false_pass_rate"] == 1.0
+        assert scores["bad"]["fields"]["mrp"]["false_pass_rate"] is None
+        assert scores["bad"]["fields"]["mrp"]["false_fail_rate"] is None
+        assert scores["bad"]["fields"]["mrp"]["precision"] == 0.0
+        assert scores["bad"]["compliance"]["status"] == "NOT_EVALUATED"
         assert scores["bad"]["fields"]["mrp"]["cer"] > 0.0
         assert scores["bad"]["fields"]["net_quantity"]["unverified_rate"] == 1.0
 
