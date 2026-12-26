@@ -91,3 +91,10 @@ class Inspection(unittest.TestCase):
 
                 self.assertEqual(observe(root, "PC-04", fetch, enabled=True), status)
             self.assertEqual(len(list((root / "PC-04").iterdir())), 3)
+
+    def test_food_references(self):
+        rows = {r["ID"]: r["Candidate clause"] for r in c.load_legal_review_csv()}
+        for source, clause in [("FS-10", "5(12)"), ("FS-11", "5(13)"), ("FS-12", "5(14)")]:
+            self.assertEqual(rows[source], "Regulation " + clause)
+        self.assertIn("5(12)", RULES["R-10"]["regulatory_reference"])
+        self.assertIn("5(14)", RULES["R-12"]["regulatory_reference"])

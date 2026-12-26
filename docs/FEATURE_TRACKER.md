@@ -72,3 +72,5 @@ Verified OCR attempt limits, batch membership, analytics filters and suppression
 26 Dec · [Draft scope tests and source queue](INSPECTION_TRACKER.md#checkpoint-log) follow 57359d3. Next run the dataset audit and benchmark harness.
 
 26 Dec · [Offline benchmark and publication checks](INSPECTION_TRACKER.md#checkpoint-log) follow c8db42d. Eleven isolated checks passed. Verify GitHub Actions and Prompt 5 next.
+
+26 Dec · [Citation reconciliation and mixed demo PDF regression](INSPECTION_TRACKER.md#checkpoint-log) follow 82600c5. Continue Prompt 5 after checking CI.

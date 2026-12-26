@@ -33,13 +33,13 @@ flowchart TD
 
 | Prompt | Current state | Lead role | Completion evidence |
 |---|---|---|---|
-| 0 | Baseline located | Developer | Branch, commit, tracked changes and test evidence |
+| 0 | Reconciled 1a074b0 | Developer | Branch, commit, tracked changes and test evidence |
 | 1 | Partial | Researcher and legal reviewer | Dated source register and unresolved questions |
-| 2 | Dataset card reviewed | Data lead | Audited manifest, independent splits and transcripts |
-| 3 | Existing sandbox | Backend developer | Mapping and automated decision tests |
-| 4 | Synthetic baseline only | ML developer | Per-field comparison on unseen photos |
-| 5 | Local reports documented | UI and backend developers | Same evidence in scan, saved analysis and PDF |
-| 6 | Verify existing coverage | Maintainer | Simulated amendment and rollback audit |
+| 2 | Revision pinned, files unverified | Data lead | Audited manifest, independent splits and transcripts |
+| 3 | Scope regressions tested, partial | Backend developer | Mapping and automated decision tests |
+| 4 | Harness unit tested, no real run | ML developer | Per-field comparison on unseen photos |
+| 5 | Mixed draft tested, PDF parity pending | UI and backend developers | Same evidence in scan, saved analysis and PDF |
+| 6 | Offline comparisons tested, monitor off | Maintainer | Simulated amendment and rollback audit |
 | 7 | Blocked for production | Release lead | Scope, approvals, blockers and reproducible results |
 
 ## Copy-ready prompts
@@ -149,3 +149,14 @@ Dataset ID order maps consumer care → consumer_contact, country → origin, ex
 Run python -m benchmarks.metrology /private/pinned-export /private/products.json with the pinned images and labels directories and a relative path to product ID dictionary. Keep exports outside Git. Review overlap and missing IDs before use. Do not use vendor validation as final test. For local compare(samples, engines), supply path, split=val, authorized=true, verified=true and truth mapping field keys to normalized strings. Use read_fields with OCR_ENGINE set separately per process, or yolo_adapter with a local model in matching class order. Include a common baseline in each comparison. Only validation predictions may guide tuning. Time includes preprocessing, process CPU excludes child processes. Use a separate frozen evaluation for final results.
 
 Next prompt — inspect GitHub Actions on feature/inspection-evidence. Fix failures before proceeding. Verify the Prompt 5 mixed case in a disposable full stack and compare report snapshot with PDF. Keep all drafts inactive. Resume photo work only with authorized data. Record commit, results, blockers and next action here.
+
+### Food citations and mixed PDF · follows 82600c5
+
+26 Dec · GitHub [51921637953](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921637953) on c8db42d passed 232 Python tests with two warnings and 24 Node tests, browser checks, 30 concurrent scans, 120 cross-user denials and confidentiality checks. [51921944093](https://github.com/tanishqpardeshi/label-sure-projectself-/actions/runs/51921944093) covers 82600c5.
+
+| Prompt | Change and evidence | Still open |
+|---|---|---|
+| 1 | [FSSAI compendium IX pp. 18–19](https://www.fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf) distinguishes imported food labelling 5(11) from origin 5(12), instructions 5(13) and allergens 5(14). Fixed FS-10 to FS-12 and draft citations R-10 v3 and R-12 v2. 8 inspection tests and 4 benchmark tests passed locally. | Check Gazette amendment history, processing in a second country, transitional provisions and existing seeded versions. A compendium is a research aid. No approvals changed. |
+| 5 | tests/test_phase5_compliance.py adds text extraction assertions for mixed synthetic demo snapshot and exclusion of draft content. Report.tsx shows Draft Sandbox separately. | Check CI for renderer results. Never copy draft conclusions into released reports. A controlled snapshot test does not exercise camera, worker, reload or cross-user access. |
+
+Next executable prompt — start at the tip of feature/inspection-evidence. Verify the latest Actions job and rerun scripts/verify.sh in a provisioned environment. Use Prompt 5 with two authorized synthetic panels through React, FastAPI, PostgreSQL and MinIO. Compare persisted demo findings with PDF text, confirm draft isolation, linked rescan and user isolation. Record blockers and commits. Do not merge, deploy or activate rules.

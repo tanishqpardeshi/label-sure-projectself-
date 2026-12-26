@@ -5,12 +5,14 @@ passing software tests NEVER constitute legal approval.
 
 from __future__ import annotations
 
+import io
 import os
 from collections import Counter
 
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
 
@@ -327,3 +329,24 @@ def test_alembic_upgrade_downgrade_upgrade_and_pdf_explainability(tmp_path):
     }
     raw_pdf = pdf.render(snap, lambda _: b"")
     assert raw_pdf.startswith(b"%PDF") and len(raw_pdf) > 2000
+
+
+    # Synthetic demo snapshot only. Draft simulation must never become a PDF finding.
+    common = snap["checks"][0]
+    price = dict(common, id="DEMO-PRICE", title="Unit price comparison",
+                 outcome="Warning", condition="40 INR / 120 g to two decimal places",
+                 reason="Expected 0.33 INR/g, printed 0.50 INR/g.",
+                 correction="Review the printed unit price.")
+    contact = dict(common, id="DEMO-CONTACT", title="Consumer care",
+                   outcome="Unverified", condition="Readable contact details",
+                   confidence=None, reason="Contact panel cropped.",
+                   correction="Rescan the full panel.")
+    mixed = dict(snap, checks=[price, contact], outcome="Warning", needs_review=True,
+                 counts={"Pass": 0, "Warning": 1, "Unverified": 1, "Fail": 0},
+                 draft_simulation_findings=[{"title": "HIDDEN-DRAFT"}])
+    reader = PdfReader(io.BytesIO(pdf.render(mixed, lambda _: b"")))
+    text = " ".join(" ".join(page.extract_text() for page in reader.pages).split())
+    for item in ("Warning", "Unverified", "0.33", "0.50", "Contact panel cropped",
+                 "Rescan the full panel", "DEMO-PRICE", "DEMO-CONTACT"):
+        assert item in text
+    assert "HIDDEN-DRAFT" not in text
