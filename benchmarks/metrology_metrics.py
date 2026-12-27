@@ -519,19 +519,8 @@ def _review_value(key, value, unit=""):
     return (amount, label) if re.fullmatch(valid, label) else None
 
 
-def score_dashboard_reviews(export, report):
-    """Aggregate paired positive-field scores from private dev-only exports."""
-    if report.get("split_used") != "dev_only_frozen_test_excluded":
-        raise ValueError("Expected a dev-only engine report")
-    queue = {}
-    for pair in report["ranked_queue"]:
-        iid = pair["image_id"]
-        if iid in queue:
-            raise ValueError("Duplicate engine comparison")
-        queue[iid] = pair
-    skipped = defaultdict(int)
-    rows = defaultdict(lambda: defaultdict(list))
-    seen, scored = set(), set()
+def _eligible_reviews(export, skipped):
+    seen = set()
     for rec in export["entries"]:
         iid = rec["record_id"]
         if iid in seen:
@@ -546,6 +535,23 @@ def score_dashboard_reviews(export, report):
                 or not (rec.get("edited_transcript") or "").strip()):
             skipped["incomplete_review"] += 1
             continue
+        yield iid, rec
+
+
+def score_dashboard_reviews(export, report):
+    """Aggregate paired positive-field scores from private dev-only exports."""
+    if report.get("split_used") != "dev_only_frozen_test_excluded":
+        raise ValueError("Expected a dev-only engine report")
+    queue = {}
+    for pair in report["ranked_queue"]:
+        iid = pair["image_id"]
+        if iid in queue:
+            raise ValueError("Duplicate engine comparison")
+        queue[iid] = pair
+    skipped = defaultdict(int)
+    rows = defaultdict(lambda: defaultdict(list))
+    scored = set()
+    for iid, rec in _eligible_reviews(export, skipped):
         pair = queue.get(iid, {})
         engines = ("tesseract", "paddle")
         if any(not pair.get(e) or pair[e].get("error") or pair[e].get("image_id") != iid
@@ -588,14 +594,73 @@ def score_dashboard_reviews(export, report):
     }
 
 
+def _licence_outcome(lines, target, experimental):
+    from backend.vision_fields import extract
+
+    fields = [f for f in extract([{"lines": lines}], review_licences=experimental)
+              if f["key"] == "fssai"]
+    if not fields:
+        return "missing"
+    if len(fields) != 1:
+        return "conflict"
+    field = fields[0]
+    match = _review_value("fssai", field["value"]) == target
+    if field["issue"] or field["confidence"] is None or field["confidence"] < 0.85:
+        return "review_match" if match else "review_other"
+    return "exact" if match else "wrong"
+
+
+def compare_licence_parsers(export):
+    """Replay original OCR only. Return paired counts without identifiers or digits."""
+    from collections import Counter
+
+    skipped = Counter()
+    transitions = defaultdict(Counter)
+    paired = gains = losses = new_errors = 0
+    for _, rec in _eligible_reviews(export, skipped):
+        target = _review_value("fssai", rec.get("corrected_values", {}).get("fssai_license"))
+        if not target or rec.get("field_states", {}).get("fssai_license") != "DETECTED":
+            skipped["no_verified_licence"] += 1
+            continue
+        raw = rec.get("lines")
+        if not isinstance(raw, list) or not raw or any(
+            not isinstance(line, dict) or not isinstance(line.get("text"), str)
+            or not line["text"].strip() for line in raw
+        ):
+            skipped["invalid_ocr_lines"] += 1
+            continue
+        lines = [dict(id=str(i), text=line["text"], confidence=line.get("confidence"))
+                 for i, line in enumerate(raw)]
+        if any(c is not None and (type(c) not in (float, int) or not 0 <= c <= 1)
+               for c in (line["confidence"] for line in lines)):
+            skipped["invalid_confidence"] += 1
+            continue
+        before = _licence_outcome(lines, target, False)
+        after = _licence_outcome(lines, target, True)
+        transitions[before][after] += 1
+        paired += 1
+        gains += before != "exact" and after == "exact"
+        losses += before == "exact" and after != "exact"
+        new_errors += before != "wrong" and after == "wrong"
+    return dict(status="DEV_ONLY" if paired else "NOT_EVALUATED", paired_images=paired,
+                exact_gains=gains, exact_losses=losses, new_confident_errors=new_errors,
+                default_to_experimental=dict(transitions), excluded=dict(skipped))
+
+
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Compare reviewed development fields only")
     parser.add_argument("reviews", type=Path)
-    parser.add_argument("comparison", type=Path)
+    parser.add_argument("comparison", type=Path, nargs="?")
+    parser.add_argument("--licence-parsers", action="store_true",
+                        help="Replay the default and experimental parsers on original OCR lines")
     args = parser.parse_args()
-    print(json.dumps(score_dashboard_reviews(
-        json.loads(args.reviews.read_text(encoding="utf-8")),
-        json.loads(args.comparison.read_text(encoding="utf-8")),
-    ), indent=2, allow_nan=False))
+    if args.licence_parsers == (args.comparison is not None):
+        parser.error("Specify either a comparison report or --licence-parsers")
+    reviews = json.loads(args.reviews.read_text(encoding="utf-8"))
+    if args.licence_parsers:
+        result = compare_licence_parsers(reviews)
+    else:
+        result = score_dashboard_reviews(reviews, json.loads(args.comparison.read_text(encoding="utf-8")))
+    print(json.dumps(result, indent=2, allow_nan=False))

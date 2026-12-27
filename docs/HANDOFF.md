@@ -1,3 +1,14 @@
+## Phase 6.4 · FSSAI parser replay · 27 Dec 2026
+
+| Checkpoint | Verified | Pending |
+| --- | --- | --- |
+| 8c5905f | 282 Python and 24 Node tests passed in CI | Human-reviewed development panels |
+| [PR #8 parser comparison](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) | 12 local benchmark tests passed, including 5 new cases. Both CLI modes returned NOT_EVALUATED on empty input. | Real gains, regressions and new confident errors remain unknown |
+
+Next prompt — reconcile private review records with the current manifest and save the dashboard export under .local/reviews.json. Run `python -m benchmarks.metrology_metrics .local/reviews.json --licence-parsers`. Record only aggregate counts. Rows of default_to_experimental are baseline outcomes and columns are experimental outcomes. Inspect every exact loss and new confident error locally. A review_match still requires confirmation. If no eligible panels exist, retain NOT_EVALUATED and collect independent corrections.
+
+The comparison replays identical original OCR lines on verified positive development examples. It cannot estimate false positives on absent licences or confirm registry status. No production parser switch, training or rule activation.
+
 ## Phase 6.4 · Paired development benchmark · 26 Dec 2026
 
 | Checkpoint | Evidence | Pending |

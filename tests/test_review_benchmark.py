@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from benchmarks.metrology_metrics import score_dashboard_reviews
+from benchmarks.metrology_metrics import compare_licence_parsers, score_dashboard_reviews
 
 
 class ReviewBenchmark(unittest.TestCase):
@@ -66,3 +66,41 @@ class ReviewBenchmark(unittest.TestCase):
         self.report["ranked_queue"].append(self.pair)
         with self.assertRaises(ValueError):
             self.score()
+
+    def replay(self, *texts, **changes):
+        record = dict(self.review, field_states={"fssai_license": "DETECTED"},
+                      corrected_values={"fssai_license": "10026000000001"},
+                      edited_transcript="FSSAI 10026000000001",
+                      lines=[dict(text=text, confidence=.98) for text in texts])
+        record.update(changes)
+        return compare_licence_parsers({"entries": [record]})
+
+    def test_compact_gain_is_aggregate_only(self):
+        result = self.replay("FSSAILic.No.10026000000001")
+        self.assertEqual(result["exact_gains"], 1)
+        self.assertNotIn("10026000000001", json.dumps(result))
+        self.assertNotIn("private-id", json.dumps(result))
+
+    def test_wrong_digits_do_not_borrow_the_correction(self):
+        result = self.replay("FSSAILic.No.10026000000002")
+        self.assertEqual(result["new_confident_errors"], 1)
+        self.assertEqual(result["exact_gains"], 0)
+
+    def test_split_remains_manual(self):
+        result = self.replay("fssat", "LIC. No. 10026000000001")
+        self.assertEqual(result["default_to_experimental"]["missing"]["review_match"], 1)
+        self.assertEqual(result["exact_gains"], 0)
+
+    def test_replay_exclusions(self):
+        for changes in [dict(frozen=True), dict(split="test"), dict(exclude_from_tuning=True),
+                        dict(verification_status="PENDING"), dict(lines=[]), dict(lines=[{}]),
+                        dict(lines=[dict(text="abc", confidence=99)]), dict(corrected_values={})]:
+            result = self.replay("FSSAI 10026000000001", **changes)
+            self.assertEqual(result["status"], "NOT_EVALUATED")
+            self.assertEqual(sum(result["excluded"].values()), 1)
+
+    def test_replay_no_confidence_or_conflicting_digits(self):
+        result = self.replay(lines=[dict(text="FSSAI 10026000000001")])
+        self.assertEqual(result["default_to_experimental"]["review_match"]["review_match"], 1)
+        result = self.replay("FSSAI 10026000000001", "FSSAI 10026000000002")
+        self.assertEqual(result["default_to_experimental"]["conflict"]["conflict"], 1)
