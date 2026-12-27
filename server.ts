@@ -1718,6 +1718,7 @@ if (isProd) {
   app.use(vite.middlewares)
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`LabelSure server listening on http://0.0.0.0:${PORT}`)
+const bindAddress = process.env.LABELSURE_LOOPBACK === '1' ? '127.0.0.1' : '0.0.0.0'
+app.listen(PORT, bindAddress, () => {
+  console.log(`LabelSure server listening on http://${bindAddress}:${PORT}`)
 })

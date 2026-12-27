@@ -364,6 +364,9 @@ def _normalize(key: str, raw: str) -> tuple[str, str, str, str, dict]:
             details,
         )
 
+    if key == "nutrition_serving_size" and re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?\s+[0-9]+", literal.strip()):
+        return key, raw, "", "Confirm the serving size and its printed unit.", details
+
     if key == "consumer_contact":
         email = _EMAIL_RE.search(literal)
         phone = _PHONE_RE.search(literal)

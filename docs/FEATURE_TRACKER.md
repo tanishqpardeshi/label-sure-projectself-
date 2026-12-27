@@ -1,3 +1,15 @@
+## Submission candidate · 27 Dec 2026
+
+| Work | Evidence | Remaining |
+| --- | --- | --- |
+| 11d5888 | Linked report and access validation passed both workflows | Earlier intermittent alert has no confirmed cause |
+| OCR regression | 8 synthetic samples 33/33 exact, 18 harder images 47/56. Serving-size review flag reduced confident errors on harder examples from 2 to 1 with 14/56 unverified. | OCR lost the comma in 100,00. Confirm monetary readings against the label. No real accuracy estimate. |
+| Local rehearsal | Frontend build, walkthrough, linked PDF, peer denial, simulated camera and upload fallback passed with browser external requests blocked. | Physical camera, target laptop, private labels and submission portal pending. [Latest checks](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) |
+
+On Linux with Node 24, Python 3.12, Tesseract 5, Noto fonts and system prerequisites installed, prepare once with `python3 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, `npm ci`, `npm run build`. Then run `bash scripts/rehearse.sh` and open http://127.0.0.1:3000. This is the disposable Express demo. Keep sensitive data out. For a fresh session set REHEARSAL_DIR to a new directory. Use the bundled synthetic sample.
+
+Next prompt — reproduce on presentation hardware using a new rehearsal directory. Verify a photo, denied-camera upload, two-panel evidence, PDF text and original report after rescan. Record any regressions. Do not publish legal claims or activate new rules.
+
 ## Export validation · 27 Dec 2026
 
 | Checkpoint | Evidence | Remaining |
