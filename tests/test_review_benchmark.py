@@ -1,7 +1,10 @@
 import json
 import unittest
 
-from benchmarks.metrology_metrics import compare_licence_parsers, score_dashboard_reviews
+from benchmarks.metrology_metrics import (
+    compare_licence_parsers,
+    score_dashboard_reviews,
+)
 
 
 class ReviewBenchmark(unittest.TestCase):
