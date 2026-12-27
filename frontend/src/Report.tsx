@@ -415,10 +415,14 @@ function Candidate({ field, report, show }: { field: Field; report: Snapshot; sh
 const checkOrder: Record<Result, number> = { Fail: 0, Unverified: 1, Warning: 2, Pass: 3 }
 const severityOrder: Record<string, number> = { blocking: 0, advisory: 1 }
 
-function Checks({ report, show }: { report: Snapshot; show: Show }) {
+function Checks({ report, show, guided, finish }: {
+  report: Snapshot; show: Show; guided: boolean; finish: () => void
+}) {
+  const [step, setStep] = useState(0)
   const [filter, setFilter] = useState<'all' | 'fail' | 'review' | 'unverified'>('all')
   const visible = report.checks
     .filter(c => {
+      if (guided) return true
       if (filter === 'fail') return c.outcome === 'Fail'
       if (filter === 'review') return c.outcome === 'Unverified' || c.outcome === 'Warning'
       if (filter === 'unverified') return c.outcome === 'Unverified'
@@ -426,8 +430,22 @@ function Checks({ report, show }: { report: Snapshot; show: Show }) {
     })
     .slice()
     .sort((a, b) => (checkOrder[a.outcome] - checkOrder[b.outcome]) || ((severityOrder[a.severity] ?? 2) - (severityOrder[b.severity] ?? 2)))
+  const index = Math.min(step, Math.max(0, visible.length - 1))
+  const displayed = guided ? visible.slice(index, index + 1) : visible
   return <div className="rv-ladder">
-    <div className="rv-spread">
+    {guided ? <section className="card rv-ladder" aria-label="Guided inspection">
+      <div className="rv-spread">
+        <h2 aria-live="polite">Check {index + 1} of {visible.length}</h2>
+        <button className="rv-link" onClick={finish}>Exit walkthrough</button>
+      </div>
+      <div className="rv-actions">
+        <button className="btn" disabled={index === 0} onClick={() => setStep(index - 1)}>Previous check</button>
+        {index + 1 < visible.length
+          ? <button className="btn" onClick={() => setStep(index + 1)}>Next check</button>
+          : <button className="btn" onClick={finish}>Show all checks</button>}
+      </div>
+      <p className="rv-meta">Screening only. An unreadable declaration needs clearer evidence before a decision.</p>
+    </section> : <div className="rv-spread">
       <h2>All checkpoints</h2>
       <div className="rv-tabs" role="group" aria-label="Filter checkpoints">
         <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All</button>
@@ -435,9 +453,9 @@ function Checks({ report, show }: { report: Snapshot; show: Show }) {
         <button type="button" aria-pressed={filter === 'review'} onClick={() => setFilter('review')}>Needs review</button>
         <button type="button" aria-pressed={filter === 'unverified'} onClick={() => setFilter('unverified')}>Unverified</button>
       </div>
-    </div>
+    </div>}
     <div className="card rv-flat rv-list">
-      {visible.map(c => <details key={c.id}>
+      {displayed.map(c => <details key={c.id} open={guided || undefined}>
         <summary>
           <span className="rv-grow">{c.title}<small>{c.id} · {c.severity}</small></span>
           <Outcome value={c.outcome}/><ChevronDown/>
@@ -637,6 +655,10 @@ export default function Report({ analysis, user, go, refresh }: Props) {
           {results.map(name => <span key={name}><b>{report.counts[name]}</b><Outcome value={name}/></span>)}
         </div>
 
+        {report.checks.length > 0 && <button type="button" className="btn" onClick={() => {
+          setTab('Walkthrough')
+          tools.current?.scrollIntoView({ block: 'start' })
+        }}><Focus size={16}/>Walk through findings</button>}
         <Exports id={report.id}/>
 
         {report.notices.map((notice,i)=><p className="rv-tint rv-line" key={i}><Info size={16}/>{notice}</p>)}
@@ -698,7 +720,8 @@ export default function Report({ analysis, user, go, refresh }: Props) {
         <div ref={tools} className="rv-tabs rv-lift" role="group" aria-label="Inspection views">
           {tabs.map(t=><button key={t} aria-pressed={tab === t} onClick={()=>setTab(t)}>{t}</button>)}
         </div>
-        {tab === 'Checks' && <Checks report={report} show={show}/>}
+        {(tab === 'Checks' || tab === 'Walkthrough') && <Checks key={report.id + tab}
+          report={report} show={show} guided={tab === 'Walkthrough'} finish={() => setTab('Checks')}/>}
         {tab === 'Fields' && <Fields report={report} show={show} selected={selected}/>}
         {tab === 'Codes' && <Codes report={report} show={show}/>}
         {editable && <div hidden={tab !== 'Review'}>

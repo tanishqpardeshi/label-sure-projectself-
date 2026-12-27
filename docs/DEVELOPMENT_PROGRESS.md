@@ -1,3 +1,18 @@
+## Deadline sprint · 27 Dec 2026
+
+Assume three working days until the first rehearsal. Keep existing phase numbers. Reorder by what can be demonstrated.
+
+| Priority | Deliverable and acceptance check | Status |
+| --- | --- | --- |
+| Baseline | fee5f26 passed 299 Python and 24 Node tests. One PDF scan flagged content and passed unchanged on retry. | Investigate before external distribution |
+| Day 1 | Guided inspection from a reloaded sample, evidence crop, reason, correction, source and PDF. Check at 360, 768 and 1440 px. | Local TSX and Python syntax passed. [Browser and CI results](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) |
+| Day 2 | Rehearse readable, inconsistent and cropped panels. Verify linked rescan, unchanged original, excluded drafts and restricted access. | Pending. Use labelled synthetic fixtures for reproducibility. |
+| Day 3 | Rehearse twice on target hardware. Keep local sample and reviewed PDF as offline backups. Record latency, misses and abstentions. | Independent real-image corrections still required for accuracy claims. |
+
+Three-minute presentation — show package capture or clearly labelled sample (30 s), walk through a finding and its highlighted pixels (60 s), explain an uncertain result and rescan (45 s), export the evidence and show limits (45 s). Never claim official certification or a live registry lookup.
+
+Next executable prompt — run the two-panel ₹40 / 120 g / ₹0.50 per g scenario with a cropped contact panel in the disposable browser suite. Verify the expected discrepancy, uncertainty, geometry, saved PDF and linked rescan after reload. Check confidentiality scan diagnostics without exposing matched content. Record commit, failures and next step. Defer the monitoring dashboard and new training until the demonstration is reproducible and labels are verified.
+
 ## Prompt 6 · Source polling and rollback rehearsal · 27 Dec 2026
 
 | Checkpoint | Evidence | Pending |
