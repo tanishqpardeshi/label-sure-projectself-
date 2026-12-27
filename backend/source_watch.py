@@ -98,6 +98,7 @@ def amendment_report(folder, source, registry, *, reader=_pdf_text):
     changes = []
     failures = []
     previous = None
+    previous_body = None
     latest = None
     for line in log.read_text(encoding="utf-8").splitlines():
         stamp, status, digest = line.split("\t")
@@ -116,7 +117,7 @@ def amendment_report(folder, source, registry, *, reader=_pdf_text):
         body = (directory / digest).read_bytes()
         if sha256(body).hexdigest() != digest:
             raise ValueError("Snapshot integrity check failed")
-        if previous:
+        if previous_body is not None:
             changes.append({"observed_at": stamp, "before": previous, "after": digest,
                             **_text_diff(previous_body, body, reader)})
         previous, previous_body = digest, body
