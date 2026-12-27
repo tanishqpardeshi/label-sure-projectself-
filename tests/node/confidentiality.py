@@ -16,14 +16,15 @@ secrets = (
     r"|AKIA[A-Z0-9]{16}|ls_[a-f0-9]{24}\.[\w-]{32}|ls_session=[a-f0-9]{48})\b"
     r"|(?:password|session_secret|api_key|access_token|secret_access_key|s3_secret_key)\s*[:=]\s*['\"][^'\"\n]{16,}['\"]"
 )
-pattern = re.compile(labels + "|" + secrets, re.I)
+patterns = {"label": re.compile(labels, re.I), "credential": re.compile(secrets, re.I)}
 hits = set()
 seen = set()
 
 
-def scan(path, text):
-    if pattern.search(text):
-        hits.add(path)
+def scan(path, text, channel):
+    for kind, pattern in patterns.items():
+        if pattern.search(text):
+            hits.add((path.suffix.lower() == ".pdf", channel, kind))
 
 
 def pixels(path, image):
@@ -35,23 +36,23 @@ def pixels(path, image):
     seen.add(data)
     output = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng"],
                             input=data, capture_output=True, check=True, timeout=45)
-    scan(path, output.stdout.decode())
+    scan(path, output.stdout.decode(), "image OCR")
 
 
 def check(path):
     data = path.read_bytes()
-    scan(path, str(path))
-    scan(path, data.decode("utf-8", "replace"))
+    scan(path, str(path), "filename")
+    scan(path, data.decode("utf-8", "replace"), "raw bytes")
     if b"\0" not in data and re.search(rb"\bs[i]h\b", data, re.I):
-        hits.add(path)
+        hits.add((path.suffix.lower() == ".pdf", "raw bytes", "label"))
     if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp", ".ico"}:
         with Image.open(path) as image:
             pixels(path, image)
     if path.suffix.lower() == ".pdf":
         reader = PdfReader(io.BytesIO(data))
-        scan(path, str(reader.metadata))
+        scan(path, str(reader.metadata), "PDF metadata")
         for page in reader.pages:
-            scan(path, page.extract_text())
+            scan(path, page.extract_text(), "PDF text")
             for asset in page.images:
                 pixels(path, asset.image)
 
@@ -61,7 +62,8 @@ if __name__ == "__main__":
     grep = subprocess.run(["git", "grep", "-IilE", labels, "--", "."], capture_output=True)
     if grep.returncode not in (0, 1):
         raise SystemExit("Tracked content scan failed")
-    hits.update(Path(name) for name in grep.stdout.decode().splitlines())
+    if grep.stdout:
+        hits.add((False, "tracked text", "label"))
     tracked = [Path(os.fsdecode(p)) for p in subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0") if p]
     built = [p for p in Path("frontend/dist").rglob("*") if p.is_file()]
     reports = list(Path(sys.argv[1]).glob("*.pdf"))
@@ -70,6 +72,8 @@ if __name__ == "__main__":
     for item in tracked + built + reports:
         check(item)
     if hits:
-        raise SystemExit("Restricted content detected in: " + ", ".join(sorted(map(str, hits))))
+        for is_pdf, channel, kind in sorted(hits):
+            print("Restricted content detected", "PDF" if is_pdf else "asset", channel, kind)
+        raise SystemExit("Confidentiality check failed")
     print(f"Zero matches in {len(tracked)} tracked files, {len(built)} build files, "
           f"{len(reports)} exported PDFs, {len(seen)} unique raster images")

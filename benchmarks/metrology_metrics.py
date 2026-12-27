@@ -485,3 +485,182 @@ def measure_in_process(engine, images: list) -> tuple[list[dict], dict]:
         isolated=False,
     )
     return outputs, perf
+
+
+# A dashboard correction is an explicit positive field label, never a legal verdict.
+_REVIEW_KEYS = {"mrp": "mrp", "net_quantity": "net_quantity", "fssai_license": "fssai"}
+
+
+def _review_value(key, value, unit=""):
+    """Canonical decimal spelling without guessing units or converting quantities."""
+    import re
+
+    text = " ".join(str(value if value is not None else "").split())
+    if key == "fssai":
+        digits = re.sub(r"[ -]", "", text)
+        return (digits, "") if re.fullmatch(r"[0-9]{14}", digits) else None
+    prefix = r"(?:(?:₹|INR|Rs\.?)\s*)?" if key == "mrp" else ""
+    match = re.fullmatch(prefix + r"([0-9]+(?:\.[0-9]+)?)\s*([A-Za-z]*)", text)
+    if not match:
+        return None
+    amount, suffix = match.groups()
+    number, _, fraction = amount.partition(".")
+    fraction = fraction.rstrip("0")
+    amount = (number.lstrip("0") or "0") + ("." + fraction if fraction else "")
+    suffix = suffix.replace(" ", "").replace("₹", "INR").replace("Rs.", "INR")
+    if key == "mrp":
+        if suffix not in ("", "INR") or unit not in ("", "INR"):
+            return None
+        return amount, "INR"
+    if suffix and unit and suffix != unit:
+        return None
+    label = suffix or unit
+    valid = r"mg|g|kg|mL|cL|L|mm|cm|m|count"
+    return (amount, label) if re.fullmatch(valid, label) else None
+
+
+def _eligible_reviews(export, skipped):
+    seen = set()
+    for rec in export["entries"]:
+        iid = rec["record_id"]
+        if iid in seen:
+            raise ValueError("Duplicate review")
+        seen.add(iid)
+        if (rec.get("source") != "open_pilot" or rec.get("split") != "dev"
+                or rec.get("frozen") is not False or rec.get("exclude_from_tuning") is not False):
+            skipped["excluded_split_or_source"] += 1
+            continue
+        if (rec.get("verification_status") != "VERIFIED_BY_HUMAN" or not rec.get("updated_by")
+                or not rec.get("updated_at") or rec.get("image_available") is not True
+                or not (rec.get("edited_transcript") or "").strip()):
+            skipped["incomplete_review"] += 1
+            continue
+        yield iid, rec
+
+
+def score_dashboard_reviews(export, report):
+    """Aggregate paired positive-field scores from private dev-only exports."""
+    if report.get("split_used") != "dev_only_frozen_test_excluded":
+        raise ValueError("Expected a dev-only engine report")
+    queue = {}
+    for pair in report["ranked_queue"]:
+        iid = pair["image_id"]
+        if iid in queue:
+            raise ValueError("Duplicate engine comparison")
+        queue[iid] = pair
+    skipped = defaultdict(int)
+    rows = defaultdict(lambda: defaultdict(list))
+    scored = set()
+    for iid, rec in _eligible_reviews(export, skipped):
+        pair = queue.get(iid, {})
+        engines = ("tesseract", "paddle")
+        if any(not pair.get(e) or pair[e].get("error") or pair[e].get("image_id") != iid
+               or pair[e].get("engine") != e or not isinstance(pair[e].get("extracted_fields"), list)
+               for e in engines):
+            skipped["missing_engine_pair"] += 1
+            continue
+        for name, correction in rec.get("corrected_values", {}).items():
+            if rec.get("field_states", {}).get(name) != "DETECTED":
+                continue
+            key = _REVIEW_KEYS.get(name)
+            if not key:
+                skipped["unsupported_fields"] += 1
+                continue
+            target = _review_value(key, correction)
+            if not target:
+                skipped["invalid_field_labels"] += 1
+                continue
+            scored.add(iid)
+            for engine in engines:
+                candidates = [f for f in pair[engine]["extracted_fields"] if f["key"] == key]
+                field = candidates[0] if len(candidates) == 1 else {}
+                if field and not {"confidence", "issue", "unit"} <= field.keys():
+                    raise ValueError("Regenerate engine report with confidence, issue and unit metadata")
+                conf = field.get("confidence")
+                valid = type(conf) in (float, int) and 0 <= conf <= 1
+                value = _review_value(key, field.get("value"), field.get("unit"))
+                rows[key][engine].append(dict(
+                    expected_value=target[0], expected_unit=target[1],
+                    predicted_value=value[0] if value else "", predicted_unit=value[1] if value else "",
+                    confidence=conf if valid else 0, issue=bool(field.get("issue")) or not valid,
+                ))
+        if iid not in scored:
+            skipped["no_scoreable_correction"] += 1
+    return {
+        "status": "DEV_ONLY" if scored else "NOT_EVALUATED",
+        "paired_images": len(scored), "excluded": dict(skipped),
+        "positive_fields": {key: {e: evaluate_field_metrics(items) for e, items in group.items()}
+                            for key, group in rows.items()},
+    }
+
+
+def _licence_outcome(lines, target, experimental):
+    from backend.vision_fields import extract
+
+    fields = [f for f in extract([{"lines": lines}], review_licences=experimental)
+              if f["key"] == "fssai"]
+    if not fields:
+        return "missing"
+    if len(fields) != 1:
+        return "conflict"
+    field = fields[0]
+    match = _review_value("fssai", field["value"]) == target
+    if field["issue"] or field["confidence"] is None or field["confidence"] < 0.85:
+        return "review_match" if match else "review_other"
+    return "exact" if match else "wrong"
+
+
+def compare_licence_parsers(export):
+    """Replay original OCR only. Return paired counts without identifiers or digits."""
+    from collections import Counter
+
+    skipped = Counter()
+    transitions = defaultdict(Counter)
+    paired = gains = losses = new_errors = 0
+    for _, rec in _eligible_reviews(export, skipped):
+        target = _review_value("fssai", rec.get("corrected_values", {}).get("fssai_license"))
+        if not target or rec.get("field_states", {}).get("fssai_license") != "DETECTED":
+            skipped["no_verified_licence"] += 1
+            continue
+        raw = rec.get("lines")
+        if not isinstance(raw, list) or not raw or any(
+            not isinstance(line, dict) or not isinstance(line.get("text"), str)
+            or not line["text"].strip() for line in raw
+        ):
+            skipped["invalid_ocr_lines"] += 1
+            continue
+        lines = [dict(id=str(i), text=line["text"], confidence=line.get("confidence"))
+                 for i, line in enumerate(raw)]
+        if any(c is not None and (type(c) not in (float, int) or not 0 <= c <= 1)
+               for c in (line["confidence"] for line in lines)):
+            skipped["invalid_confidence"] += 1
+            continue
+        before = _licence_outcome(lines, target, False)
+        after = _licence_outcome(lines, target, True)
+        transitions[before][after] += 1
+        paired += 1
+        gains += before != "exact" and after == "exact"
+        losses += before == "exact" and after != "exact"
+        new_errors += before != "wrong" and after == "wrong"
+    return dict(status="DEV_ONLY" if paired else "NOT_EVALUATED", paired_images=paired,
+                exact_gains=gains, exact_losses=losses, new_confident_errors=new_errors,
+                default_to_experimental=dict(transitions), excluded=dict(skipped))
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Compare reviewed development fields only")
+    parser.add_argument("reviews", type=Path)
+    parser.add_argument("comparison", type=Path, nargs="?")
+    parser.add_argument("--licence-parsers", action="store_true",
+                        help="Replay the default and experimental parsers on original OCR lines")
+    args = parser.parse_args()
+    if args.licence_parsers == (args.comparison is not None):
+        parser.error("Specify either a comparison report or --licence-parsers")
+    reviews = json.loads(args.reviews.read_text(encoding="utf-8"))
+    if args.licence_parsers:
+        result = compare_licence_parsers(reviews)
+    else:
+        result = score_dashboard_reviews(reviews, json.loads(args.comparison.read_text(encoding="utf-8")))
+    print(json.dumps(result, indent=2, allow_nan=False))

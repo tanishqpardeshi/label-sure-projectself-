@@ -921,7 +921,8 @@ app.get('/api/analyses/:id/report.:ext', (req, res) => {
         const image = db.images.get(panel.id)
         if (!image || db.analyses.get(image.analysis_id)?.owner_id !== a.owner_id) throw new Error('Missing saved evidence')
         const blob = db.blobs.get(image.storage_key)
-        if (blob) images[image.id] = blob.toString('base64')
+        if (!blob?.length) throw new Error('Missing saved evidence bytes')
+        images[image.id] = blob.toString('base64')
       }
       pdf = renderReportPdf(a.snapshot, images)
     } catch {
@@ -1717,6 +1718,7 @@ if (isProd) {
   app.use(vite.middlewares)
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`LabelSure server listening on http://0.0.0.0:${PORT}`)
+const bindAddress = process.env.LABELSURE_LOOPBACK === '1' ? '127.0.0.1' : '0.0.0.0'
+app.listen(PORT, bindAddress, () => {
+  console.log(`LabelSure server listening on http://${bindAddress}:${PORT}`)
 })

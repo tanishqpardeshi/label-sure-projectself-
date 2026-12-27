@@ -17,7 +17,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
@@ -448,3 +449,364 @@ def import_manifest(body: ImportManifestBody, _actor: AdminUser):
         imported += 1
     _save_state(state)
     return {"imported": imported, "total_records": len(state["records"])}
+
+
+EvidenceState = Literal[
+    "DETECTED",
+    "OCR_NOT_DETECTED",
+    "UNREADABLE",
+    "NOT_PHOTOGRAPHED",
+    "CONFIRMED_MISSING",
+    "NOT_APPLICABLE",
+    "CONTEXT_REQUIRED",
+    "CONFLICTING",
+]
+OriginContext = Literal[
+    "DOMESTIC_CONFIRMED",
+    "IMPORTED_CONFIRMED",
+    "UNKNOWN",
+    "CONFLICTING",
+]
+_SAFE_IMAGE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{3,80}$")
+_OPEN_DATASETS_ROOT = Path(
+    os.getenv("LABELSURE_OPEN_DATASETS_DIR", "").strip()
+    or (Path(__file__).resolve().parent.parent / ".local" / "open_datasets")
+)
+
+
+def _review_state_path() -> Path:
+    return _collection_root() / "open_review.json"
+
+
+def _load_review_state() -> dict:
+    path = _review_state_path()
+    if not path.exists():
+        return {"reviews": {}}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _save_review_state(data: dict) -> None:
+    path = _review_state_path()
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def _load_open_pilot_items() -> list[dict]:
+    manifest_path = _OPEN_DATASETS_ROOT / "_eval_manifest_v1.json"
+    preann_path = _OPEN_DATASETS_ROOT / "_preannotations_pending_review.json"
+    if not manifest_path.exists():
+        return []
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    pre_by_id: dict[str, dict] = {}
+    if preann_path.exists():
+        for ann in json.loads(preann_path.read_text(encoding="utf-8")):
+            if isinstance(ann, dict) and ann.get("image_id"):
+                pre_by_id[ann["image_id"]] = ann
+    reviews = _load_review_state().get("reviews", {})
+    repo_root = Path(__file__).resolve().parent.parent
+    items: list[dict] = []
+    for entry in manifest.get("entries", []):
+        iid = entry["image_id"]
+        ann = pre_by_id.get(iid, {})
+        rev = reviews.get(iid, {})
+        rel = entry.get("local_path") or ""
+        local_exists = bool(rel and (repo_root / rel).is_file())
+        extracted = rev.get("extracted_fields") if rev.get("extracted_fields") is not None else ann.get("extracted_fields", [])
+        lines = ann.get("lines", [])
+        confs = [ln.get("confidence") for ln in lines if isinstance(ln.get("confidence"), (int, float))]
+        mean_conf = round(sum(confs) / len(confs), 3) if confs else None
+        barcode = str(entry.get("barcode") or "")
+        items.append(
+            {
+                "record_id": iid,
+                "source": "open_pilot",
+                "product_id": barcode or iid,
+                "barcode": barcode,
+                "barcode_registration": {
+                    "prefix": barcode[:3] if len(barcode) >= 3 else "",
+                    "gs1_member_org": "GS1_INDIA" if barcode.startswith("890") else "OTHER_OR_UNKNOWN",
+                    "is_country_of_origin_proof": False,
+                },
+                "split": entry.get("split", "dev"),
+                "frozen": bool(entry.get("frozen")),
+                "exclude_from_tuning": bool(entry.get("exclude_from_tuning")),
+                "modality": entry.get("modality", "public_web_images"),
+                "image_available": local_exists,
+                "image_url": f"/api/dataset/records/{iid}/image?source=open_pilot",
+                "raw_text": ann.get("raw_text", ""),
+                "edited_transcript": rev.get("edited_transcript", ann.get("raw_text", "")),
+                "lines": lines,
+                "mean_confidence": mean_conf,
+                "extracted_fields": extracted,
+                "script": ann.get("script", "unknown"),
+                "quality": ann.get("quality", {}),
+                "origin_context": rev.get("origin_context", "UNKNOWN"),
+                "field_states": rev.get("field_states", {}),
+                "complete_panel_coverage": bool(rev.get("complete_panel_coverage", False)),
+                "verification_status": rev.get("verification_status", "PENDING_HUMAN_VERIFICATION"),
+                "notes": rev.get("notes", ""),
+                "corrected_values": rev.get("corrected_values", {}),
+                "updated_at": rev.get("updated_at"),
+                "updated_by": rev.get("updated_by"),
+                "local_path": rel,
+            }
+        )
+    return items
+
+
+class ReviewUpdateBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_updated_at: str | None = None
+    corrected_values: dict[str, str] | None = None
+    edited_transcript: str | None = Field(default=None, max_length=20000)
+    extracted_fields: list[dict] | None = None
+    origin_context: OriginContext | None = None
+    field_states: dict[str, EvidenceState] | None = None
+    complete_panel_coverage: StrictBool = False
+    verification_status: Literal[
+        "PENDING_HUMAN_VERIFICATION",
+        "VERIFIED_BY_HUMAN",
+        "NEEDS_RECHECK",
+    ] = "PENDING_HUMAN_VERIFICATION"
+    notes: str = Field(default="", max_length=2000)
+
+
+@router.get("/records")
+def list_review_records(
+    _actor: AdminUser,
+    source: Literal["all", "open_pilot", "collection"] = "all",
+    split: Literal["all", "dev", "calibration", "test"] = "all",
+    status: Literal["all", "pending", "verified", "uncertain"] = "all",
+    field_filter: str = Query(default="", max_length=40),
+    q: str = Query(default="", max_length=120),
+):
+    """List maintainer-reviewable dataset records with completion stats (no image bytes)."""
+    rows: list[dict] = []
+    if source in ("all", "open_pilot"):
+        rows.extend(_load_open_pilot_items())
+    if source in ("all", "collection"):
+        col_state = _load_state()
+        for rid, rec in col_state.get("records", {}).items():
+            trs = rec.get("ocr_transcripts") or []
+            verified = bool(trs and all(t.get("verified_by_human") for t in trs))
+            sp_lock = rec.get("split_lock") or {}
+            rows.append(
+                {
+                    "record_id": rid,
+                    "source": "collection",
+                    "product_id": rec.get("product_id", rid),
+                    "barcode": str((sp_lock.get("group_key") or "").removeprefix("gtin:")),
+                    "split": sp_lock.get("split", "dev"),
+                    "frozen": bool(sp_lock.get("frozen")),
+                    "exclude_from_tuning": bool(sp_lock.get("split") == "test" and sp_lock.get("frozen")),
+                    "modality": "real_collection",
+                    "image_available": True,
+                    "image_url": f"/api/dataset/records/{rid}/image?source=collection",
+                    "raw_text": "\n".join(t.get("text", "") for t in trs),
+                    "edited_transcript": "\n".join(t.get("text", "") for t in trs),
+                    "lines": [],
+                    "mean_confidence": None,
+                    "extracted_fields": [{"key": k, "value": v} for k, v in (rec.get("normalized_fields") or {}).items()],
+                    "script": ",".join(rec.get("languages") or []),
+                    "quality": {},
+                    "origin_context": "UNKNOWN",
+                    "field_states": {},
+                    "complete_panel_coverage": False,
+                    "verification_status": "VERIFIED_BY_HUMAN" if verified else "PENDING_HUMAN_VERIFICATION",
+                    "notes": "",
+                }
+            )
+
+    total_all = len(rows)
+    verified_all = sum(1 for r in rows if r["verification_status"] == "VERIFIED_BY_HUMAN")
+    frozen_all = sum(1 for r in rows if r["frozen"])
+
+    needle = q.strip().casefold()
+    ff = field_filter.strip().casefold()
+    filtered: list[dict] = []
+    for r in rows:
+        if split != "all" and r["split"] != split:
+            continue
+        if status == "pending" and r["verification_status"] != "PENDING_HUMAN_VERIFICATION":
+            continue
+        if status == "verified" and r["verification_status"] != "VERIFIED_BY_HUMAN":
+            continue
+        if status == "uncertain":
+            low_conf = r["mean_confidence"] is not None and r["mean_confidence"] < 0.70
+            flagged = r["verification_status"] == "NEEDS_RECHECK" or any(
+                v in ("CONTEXT_REQUIRED", "CONFLICTING", "UNREADABLE")
+                for v in (r.get("field_states") or {}).values()
+            )
+            if not (low_conf or flagged):
+                continue
+        if ff:
+            keys_present = {str(f.get("key", "")).casefold() for f in r.get("extracted_fields", [])}
+            if ff == "missing_mrp" and "mrp" in keys_present:
+                continue
+            if ff == "missing_qty" and "net_quantity" in keys_present:
+                continue
+            if ff == "missing_fssai" and "fssai" in keys_present:
+                continue
+            if ff == "has_mrp" and "mrp" not in keys_present:
+                continue
+        if needle:
+            hay = " ".join(
+                [r["record_id"], r["product_id"], r["barcode"], r["edited_transcript"], r["notes"]]
+            ).casefold()
+            if needle not in hay:
+                continue
+        # Strip internal local_path from API response.
+        public_row = {k: v for k, v in r.items() if k != "local_path"}
+        filtered.append(public_row)
+
+    return {
+        "summary": {
+            "total": total_all,
+            "verified": verified_all,
+            "pending": total_all - verified_all,
+            "frozen": frozen_all,
+            "filtered": len(filtered),
+        },
+        "records": filtered,
+    }
+
+
+@router.get("/records/{record_id}/image")
+def get_dataset_image(
+    record_id: str,
+    _actor: AdminUser,
+    source: Literal["open_pilot", "collection"] = "collection",
+):
+    """Stream private dataset image bytes strictly to authenticated maintainers."""
+    if not _SAFE_IMAGE_ID_RE.fullmatch(record_id):
+        raise HTTPException(404, "Image not found.")
+
+    if source == "collection":
+        if not _RECORD_ID_RE.fullmatch(record_id):
+            raise HTTPException(404, "Image not found.")
+        img_root = (_collection_root() / "images").resolve()
+        for ext, media in ((".jpg", "image/jpeg"), (".png", "image/png")):
+            cand = (img_root / f"{record_id}{ext}").resolve()
+            try:
+                cand.relative_to(img_root)
+            except ValueError:
+                raise HTTPException(404, "Image not found.") from None
+            if cand.is_file():
+                return Response(
+                    cand.read_bytes(),
+                    media_type=media,
+                    headers={
+                        "Cache-Control": "private, no-store",
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
+        raise HTTPException(404, "Image not found.")
+
+    # open_pilot image resolved strictly via manifest entry and contained under .local/open_datasets.
+    allowed_root = (_OPEN_DATASETS_ROOT / "openfoodfacts_images" / "images").resolve()
+    repo_root = Path(__file__).resolve().parent.parent
+    manifest_path = _OPEN_DATASETS_ROOT / "_eval_manifest_v1.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, "Open pilot manifest not found.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    rel = next(
+        (e.get("local_path") for e in manifest.get("entries", []) if e.get("image_id") == record_id),
+        None,
+    )
+    if not rel:
+        raise HTTPException(404, "Image not found.")
+    cand = (repo_root / rel).resolve()
+    try:
+        cand.relative_to(allowed_root)
+    except ValueError:
+        raise HTTPException(404, "Image not found.") from None
+    if not cand.is_file():
+        raise HTTPException(404, "Image not found.")
+    media = "image/png" if cand.suffix.lower() == ".png" else "image/jpeg"
+    return Response(
+        cand.read_bytes(),
+        media_type=media,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.put("/review/{image_id}")
+@_serialized
+def save_open_pilot_review(image_id: str, body: ReviewUpdateBody, actor: AdminUser):
+    """Persist maintainer transcript, origin context, and 8-state evidence review for a pilot image."""
+    if not _SAFE_IMAGE_ID_RE.fullmatch(image_id):
+        raise HTTPException(404, "Record not found.")
+    manifest_path = _OPEN_DATASETS_ROOT / "_eval_manifest_v1.json"
+    if not manifest_path.exists():
+        raise HTTPException(404, "Open pilot manifest not found.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entry = next((e for e in manifest.get("entries", []) if e.get("image_id") == image_id), None)
+    if not entry:
+        raise HTTPException(404, "Record not found.")
+    if entry.get("split") == "test" and entry.get("frozen") is True:
+        raise HTTPException(409, "Frozen test records cannot be modified.")
+
+    state = _load_review_state()
+    prev = state.setdefault("reviews", {}).get(image_id, {})
+    if prev.get("updated_at") != body.expected_updated_at:
+        raise HTTPException(409, "Review changed. Reload before saving.")
+    field_states = body.field_states if body.field_states is not None else prev.get("field_states", {})
+    values = body.corrected_values if body.corrected_values is not None else prev.get("corrected_values", {})
+    if any(not key.strip() or not value.strip() or len(value) > 2000 for key, value in values.items()):
+        raise HTTPException(422, "Provide a field name and a nonempty value.")
+    verified = body.verification_status == "VERIFIED_BY_HUMAN"
+    transcript = body.edited_transcript if body.edited_transcript is not None else prev.get("edited_transcript")
+    if verified:
+        root = (_OPEN_DATASETS_ROOT / "openfoodfacts_images" / "images").resolve()
+        panel = (Path(__file__).resolve().parent.parent / (entry.get("local_path") or "")).resolve()
+        if not panel.is_relative_to(root) or not panel.is_file():
+            raise HTTPException(422, "A local source image is required for verification.")
+        if not field_states or not ((transcript or "").strip() or body.notes.strip()):
+            raise HTTPException(422, "Review a field and provide a transcript or a reason.")
+        if "DETECTED" in field_states.values() and not (transcript or "").strip():
+            raise HTTPException(422, "Transcribe the detected text before verification.")
+    for key, status in field_states.items():
+        if status in {"CONFIRMED_MISSING", "NOT_APPLICABLE"}:
+            if not verified or not body.notes.strip() or key in values:
+                raise HTTPException(422, "Exclusions require human review, a reason and no conflicting value.")
+            if status == "CONFIRMED_MISSING" and not body.complete_panel_coverage:
+                raise HTTPException(422, "Confirm all panels before marking a field missing.")
+            if status == "NOT_APPLICABLE" and key == "importer" and (
+                body.origin_context or prev.get("origin_context")
+            ) != "DOMESTIC_CONFIRMED":
+                raise HTTPException(422, "Confirm domestic origin before excluding the importer.")
+    if any(field_states.get(key) != "DETECTED" for key in values):
+        raise HTTPException(422, "Mark corrected fields DETECTED or clear their values.")
+    updated = {
+        "image_id": image_id,
+        "edited_transcript": body.edited_transcript if body.edited_transcript is not None else prev.get("edited_transcript"),
+        "extracted_fields": body.extracted_fields if body.extracted_fields is not None else prev.get("extracted_fields"),
+        "origin_context": body.origin_context or prev.get("origin_context", "UNKNOWN"),
+        "field_states": field_states,
+        "corrected_values": values,
+        "complete_panel_coverage": bool(body.complete_panel_coverage),
+        "verification_status": body.verification_status,
+        "notes": body.notes,
+        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_by": actor.email,
+    }
+    if prev:
+        state.setdefault("history", {}).setdefault(image_id, []).append(prev)
+    state["reviews"][image_id] = updated
+    _save_review_state(state)
+    return updated
+
+
+@router.get("/review/export")
+def export_open_pilot_reviews(_actor: AdminUser):
+    """Export reviewed open-pilot annotations JSON (never includes image bytes)."""
+    items = _load_open_pilot_items()
+    return {
+        "exported_at": datetime.now(UTC).isoformat(),
+        "separate_from_smartphone_validation": True,
+        "entry_count": len(items),
+        "verified_count": sum(1 for i in items if i["verification_status"] == "VERIFIED_BY_HUMAN"),
+        "entries": [{k: v for k, v in i.items() if k not in ("local_path", "image_url")} for i in items],
+    }
