@@ -1,3 +1,14 @@
+## Amendment review · 27 Dec 2026
+
+| Checkpoint | Evidence | Remaining work |
+| --- | --- | --- |
+| 3de905a | 287 Python and 24 Node checks passed. Licence replay is available. | Human-reviewed examples |
+| [Prompt 6 offline review](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) | 5 new tests passed locally, 17 total in isolated suite. Generated PDF text diff and CLI snapshot round trip passed. | Trusted live retrieval, scheduling, reviewer decisions and rollback simulation remain pending |
+
+Next prompt — export the unfiltered GET /api/compliance/rules response privately to .local/rules.json. Verify the document identity, source code and official provenance separately. For PC-04 run `python -m backend.source_watch .local/watch PC-04 .local/rules.json --record-pdf .local/PC-04.pdf` only with the matching document. Omit --record-pdf to replay history. Check latest_observation and failed_at before reading changes. Use pdftotext from Poppler for text comparison. Inspect original PDFs for tables, scans and layout changes even if the extracted text matches.
+
+The report lists versions referencing the source in the supplied export and compares definitions with their immediate predecessors. It cannot establish which law applied at capture time. No automatic activation, registry writes, legal determinations or scheduled downloads. Keep reports and source files private.
+
 ## Phase 6.4 · FSSAI parser replay · 27 Dec 2026
 
 | Checkpoint | Verified | Pending |
