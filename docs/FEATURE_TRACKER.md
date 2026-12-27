@@ -1,3 +1,16 @@
+## Prompt 6 · Source polling and rollback rehearsal · 27 Dec 2026
+
+| Checkpoint | Evidence | Pending |
+| --- | --- | --- |
+| 0871f3c | 292 Python and 24 Node tests passed | Official PDF reachability |
+| [PR #8 monitor and preview](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) | 12 local tests passed including 7 new cases with mocked network, clock and synthetic registry | No live polling process, real rollback, legal approval or deployment |
+
+Next prompt — inspect the current register and verify the intended PDF independently. Run `python -m backend.regulatory_monitor watch .local/watch PC-04` to confirm disabled status. For an authorized one-time network pilot append `--enable`. Check the observation log and run the offline comparison below. Record failures without substituting a different source. To repeat, append `--interval-hours 24` and keep one supervised process per watch folder. The interval starts after each cycle. Stop the process to stop polling. Use a single writer, including manual imports.
+
+Only registered HTTPS PDF paths on selected government hosts are supported. Redirects, oversized documents over 24 MiB and non-PDF responses fail. A new URL or a changed law elsewhere will not trigger this comparison. Treat every byte change as a review request.
+
+For an unfiltered registry export with a published version and a superseded predecessor, run `python -m backend.regulatory_monitor preview .local/rules.json RULE_ID OLD_VERSION` with the actual ID and version. Inspect fixture results and effective dates in India. Never publish from this output. Any proposed return to an older definition needs a fresh draft, verified sources and independent review.
+
 ## Amendment review · 27 Dec 2026
 
 | Checkpoint | Evidence | Remaining work |
