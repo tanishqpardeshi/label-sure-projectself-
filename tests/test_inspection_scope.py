@@ -7,6 +7,7 @@ from pathlib import Path
 
 from backend import compliance as c
 from backend.source_watch import observe
+from backend.vision_fields import extract
 
 CTX = dict(category="Food", origin="imported", package="Retail",
            prepackaged=True, jurisdiction="IN", date="2026-12-26")
@@ -66,6 +67,35 @@ class Inspection(unittest.TestCase):
         price, contact = result["draft_simulation_findings"]
         self.assertEqual(price["details"]["expected"], "0.33")
         self.assertEqual((price["outcome"], contact["outcome"]), ("Warning", "Unverified"))
+        self.assertEqual(result["approved_applicable_count"], 0)
+
+    def test_two_panel_rehearsal(self):
+        def panel(name, texts):
+            return {"lines": [
+                dict(id=f"{name}-{i}", image_id=name, text=text, confidence=.98,
+                     box=[.05, .1 + i * .2, .8, .12])
+                for i, text in enumerate(texts)
+            ]}
+
+        front = panel("front", ["Product: Potato Chips", "Net Quantity: 120 g"])
+        back = panel("back", ["MRP: Rs. 40", "Unit price: Rs. 0.50/g", "Consumer care: 1800"])
+        # Simulate low OCR confidence on the truncated contact line only.
+        back["lines"][-1]["confidence"] = .54
+        fields = extract([front, back])
+        by_key = {f["key"]: f for f in fields}
+        self.assertEqual(by_key["net_quantity"]["region_ids"], ["front-1"])
+        self.assertEqual(by_key["mrp"]["region_ids"], ["back-0"])
+        self.assertEqual(by_key["unit_price"]["region_ids"], ["back-1"])
+        self.assertEqual(by_key["consumer_contact"]["region_ids"], ["back-2"])
+        regions = front["lines"] + back["lines"]
+        result = c.evaluate_sandbox([RULES["R-04"], RULES["R-09"]], fields, CTX, regions)
+        price, contact = result["draft_simulation_findings"]
+        self.assertEqual(price["details"]["expected"], "0.33")
+        self.assertEqual(price["outcome"], "Warning")
+        self.assertEqual(contact["outcome"], "Unverified")
+        back["lines"][-1]["confidence"] = .98
+        clear = c.evaluate_sandbox([RULES["R-09"]], extract([front, back]), CTX, regions)
+        self.assertEqual(clear["draft_simulation_findings"][0]["outcome"], "Warning")
         self.assertEqual(result["approved_applicable_count"], 0)
 
     def test_publication(self):

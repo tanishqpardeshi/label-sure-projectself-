@@ -1,3 +1,21 @@
+## Seven-day delivery plan · 27 Dec 2026 to 2 Jan 2027
+
+The one-week window supersedes the earlier three-day assumption. Target readiness by 2 Jan IST, leaving 3 Jan as a buffer if available. No confirmed submission hour. Keep the existing architecture and phase IDs.
+
+| Date | Acceptance check | Evidence or dependency |
+| --- | --- | --- |
+| 27 Dec | Guided review and linked two-panel rescan | c95958b passed 299 Python and 24 Node tests. New draft fixture passed in 21 local checks. [Rescan CI](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) |
+| 28 Dec | Compare saved PDF content with snapshot, confirm draft exclusion and peer isolation, diagnose previous intermittent scan safely | Never distribute flagged exports |
+| 29 Dec | Measure MRP, quantity and licence text on paired verified dev images | Private export required. Show NOT_EVALUATED if empty |
+| 30 Dec | Test glare, blur and missing panels on target phone, confirm upload fallback | Keep synthetic and real results separate |
+| 31 Dec | Freeze features. Verify reproducible build, local fallback and timed demo | Defer dashboard, new model training and external integrations |
+| 1 Jan | Two timed rehearsals with offline backup | Fix only blockers |
+| 2 Jan | Final regression and submission package | Check exact deadline and distribution permissions |
+
+The browser uses known sample panels. The separate draft test injects synthetic OCR lines for ₹40, 120 g, ₹0.50/g and partial contact digits. It checks linked region IDs and distinguishes a confident incomplete number from uncertain OCR. Neither test establishes camera accuracy or official compliance.
+
+Next executable prompt — verify the latest PR head and browser job, then extract text from the linked rescan PDF in the disposable suite. Compare report ID and outcome, confirm draft exclusion and deny unrelated users. Diagnose scan failures by category without logging protected text. Update this chart and preserve private data, approvals and the frozen split.
+
 ## Deadline sprint · 27 Dec 2026
 
 Assume three working days until the first rehearsal. Keep existing phase numbers. Reorder by what can be demonstrated.

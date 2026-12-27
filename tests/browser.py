@@ -67,6 +67,40 @@ with sync_playwright() as p:
     with page.expect_download() as download:
         button("Download PDF").click()
     download.value.save_as(out / "sample.pdf")
+
+    def saved_report(scan_id):
+        response = page.request.get(f"{base}/api/analyses/{scan_id}/report.json", headers={"X-LabelSure": "1"})
+        assert response.ok, response.status
+        return response.json()
+
+    original_id = page.url.rsplit("/", 1)[-1]
+    original = saved_report(original_id)
+    button("Retake / rescan").click()
+    page.get_by_role("heading", name="Retake / linked rescan").wait_for()
+    page.get_by_label("Upload package photos").set_input_files(
+        ["samples/front.png", "samples/back.png"]
+    )
+    button("Scan label").click()
+    button("Download PDF").wait_for(timeout=60000)
+    page.reload()
+    button("Download PDF").wait_for()
+    child_id = page.url.rsplit("/", 1)[-1]
+    assert child_id != original_id
+    child = saved_report(child_id)
+    assert child["parent_id"] == original_id
+    assert child["mode"] == "demo" and "draft_simulation_findings" not in child
+    assert saved_report(original_id) == original
+    panels = {im["id"] for im in child["images"]}
+    assert len(panels) == 2
+    assert {r["image_id"] for r in child["regions"]} == panels
+    for region in child["regions"]:
+        x, y, width, height = region["box"]
+        assert x >= 0 and y >= 0 and width > 0 and height > 0
+        assert x + width <= 1.001 and y + height <= 1.001
+    with page.expect_download() as rescan_pdf:
+        button("Download PDF").click()
+    assert rescan_pdf.value.path().read_bytes().startswith(b"%PDF-")
+    print("Linked two-panel rescan, evidence geometry and original snapshot OK")
     page.goto(base + "/#new")
     button("Take photo").wait_for()
     check("intake")
