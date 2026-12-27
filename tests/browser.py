@@ -1,6 +1,9 @@
 """Run against a fresh local demo after installing Playwright and Chromium."""
 
+import json
 import os
+import secrets
+import subprocess
 from pathlib import Path
 from shutil import which
 
@@ -99,7 +102,31 @@ with sync_playwright() as p:
         assert x + width <= 1.001 and y + height <= 1.001
     with page.expect_download() as rescan_pdf:
         button("Download PDF").click()
-    assert rescan_pdf.value.path().read_bytes().startswith(b"%PDF-")
+    export_dir = Path(os.getenv("LABELSURE_TEST_PDF_DIR", str(out)))
+    linked_pdf = export_dir / "linked-rescan.pdf"
+    rescan_pdf.value.save_as(linked_pdf)
+    subprocess.run(
+        [".venv/bin/python", "tests/node/check_export.py", str(linked_pdf)],
+        input=json.dumps(child), text=True, check=True,
+    )
+    headers = {"X-LabelSure": "1"}
+    admin = p.request.new_context(base_url=base, extra_http_headers=headers)
+    peer = p.request.new_context(base_url=base, extra_http_headers=headers)
+    try:
+        assert admin.post("/api/demo", data={"role": "maintainer"}).ok
+        credentials = dict(email="report-peer@test.invalid", password=secrets.token_hex(20))
+        assert admin.post("/api/users", data=dict(**credentials, role="manufacturer", name="Peer")).ok
+        assert peer.post("/api/login", data=credentials).ok
+        for record in (original, child):
+            for fmt in ("pdf", "json"):
+                url = f"/api/analyses/{record['id']}/report.{fmt}"
+                assert peer.get(url).status == 404
+            for image in record["images"]:
+                assert peer.get("/api/images/" + image["id"]).status == 404
+    finally:
+        peer.dispose()
+        admin.dispose()
+    print("Linked PDF parity and peer export denials OK")
     print("Linked two-panel rescan, evidence geometry and original snapshot OK")
     page.goto(base + "/#new")
     button("Take photo").wait_for()

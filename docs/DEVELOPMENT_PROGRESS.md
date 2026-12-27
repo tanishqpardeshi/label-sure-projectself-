@@ -1,3 +1,14 @@
+## Export validation · 27 Dec 2026
+
+| Checkpoint | Evidence | Remaining |
+| --- | --- | --- |
+| c095311 | 300 Python and 24 Node tests passed. Two-panel linked rescan preserved the original. | Synthetic coverage only |
+| [PR #8 evidence exports](https://github.com/tanishqpardeshi/label-sure-projectself-/pull/8/checks) | Local Python syntax checks and scanner probe passed. Browser suite checks both linked IDs, overall outcome, counts, watermark, draft exclusion notice, evidence images and peer denials. | Review the workflow result and confirm on presentation hardware |
+
+Missing stored image bytes now stop PDF export. The disposable rescan download joins the confidentiality scan. A failed scan reports the detection channel and category without matched text or paths. The historical intermittent match remains unexplained. Withhold any flagged export.
+
+Next executable prompt — verify both GitHub workflows, then inventory available verified development reviews. Run paired OCR scoring only with the matching private image manifest. Report exclusions, abstentions and per-field counts. Keep the frozen split out and retain NOT_EVALUATED for missing evidence.
+
 ## Seven-day delivery plan · 27 Dec 2026 to 2 Jan 2027
 
 The one-week window supersedes the earlier three-day assumption. Target readiness by 2 Jan IST, leaving 3 Jan as a buffer if available. No confirmed submission hour. Keep the existing architecture and phase IDs.
